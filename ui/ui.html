@@ -1,0 +1,126 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'">
+<style>
+/*TOKENS*/
+  :root { color-scheme: dark; --fg2: rgb(var(--gray-78-rgb)); --accent: rgb(var(--blue-dark-rgb));
+    /* motion: the same tokens in every page and in Atticus.swift's Motion. Plip's ease [.32,.72,0,1] and its Island spring
+       (stiffness 420, damping 34, mass 0.9) sampled over --t-slow (MIT, licenses/Plip.txt) */
+    --t-fast: 120ms; --t-base: 200ms; --t-slow: 280ms; --ease: cubic-bezier(.32,.72,0,1);
+    --spring: linear(0, .057, .184, .334, .48, .61, .717, .801, .865, .912, .946, .969, .984, .993, .999, 1.002, 1); }
+  html, body { margin: 0; background: transparent; overflow: hidden; -webkit-user-select: none; cursor: default;
+    font: 13px -apple-system, system-ui, sans-serif; color: rgb(var(--gray-96-rgb)); -webkit-font-smoothing: antialiased; }
+  html { background: transparent; }   /* native glass tint sits below the live window layer */
+  #card { padding: 14px 20px 18px; animation: pop var(--t-slow) var(--spring) both; box-sizing: border-box;
+    display: flex; flex-direction: column; max-height: var(--screen-height, 10000px); }
+  #head { display: flex; align-items: center; gap: 7px; height: 44px; flex: none; }
+  canvas { width: 44px; height: 44px; flex: none; margin-left: -4px; transition: transform var(--t-slow) var(--ease); }
+  #status { flex: 1 0 64px; min-width: 64px; font-size: 12.5px; line-height: 22px; color: var(--fg2); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  #comp { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 0; height: 0; opacity: 0; overflow: hidden; flex: none; transition: height var(--t-base) var(--ease), margin var(--t-base) var(--ease), padding var(--t-base) var(--ease), opacity var(--t-base); }
+  #comp.open { height: 36px; margin: 10px -4px 0; padding: 4px; opacity: 1; }   /* 4px of room inside the clip: round tops, shadows and the hover scale aren't cut flat */
+  #head { gap: 9px }
+  #status { font-size: 12px; line-height: 17px }
+  #status strong { display:block; color:white; font-size:15px; letter-spacing:.04em }
+  button { background:none; border:0; color:var(--fg2); cursor:pointer; display:grid; place-items:center; width:27px; height:27px; padding:0; border-radius:50% }
+  button:hover { background:rgba(255,255,255,.12); color:white }
+  button:focus-visible, input:focus-visible { outline:2px solid #87caff; outline-offset:1px }
+  svg { width:16px; height:16px; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none }
+  #orbButton { width:48px; height:48px; margin-left:-4px }
+  canvas { width:50px; height:50px; margin:0 }
+  #ask { flex:1; min-width:0; height:36px; border-radius:18px; border:0; background:rgba(255,255,255,.09); padding:0 15px; color:white; font:14px -apple-system,sans-serif }
+  #ask::placeholder {color:#b6b6bf}
+  #action { width:36px; height:36px; background:#e5efff; color:#182234 }
+  #action:hover { background:white }
+  #action svg { width:20px; height:20px }
+  #thread { max-height:310px; overflow:auto; -webkit-user-select:text; cursor:text; overflow-wrap:anywhere; white-space:pre-wrap }
+  #question:not(:empty) { margin:14px 0 6px; color:#c4c5cb; font-size:13px }
+  #answer { font-size:15px; line-height:1.5 }
+  #answer:not(:empty) { padding-bottom:6px }
+  .tiny #card { padding:0; width:52px; height:52px }
+  .tiny #head { height:52px; justify-content:center }
+  .tiny #orbButton { margin:0 }
+  .tiny #head > :not(#orbButton), .tiny #thread, .tiny #comp { display:none }
+  @keyframes pop { from { opacity:.4; transform:scale(.98) } }
+  @media(prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important } }
+</style></head>
+<body><div id="card">
+  <div id="head">
+    <button id="orbButton" aria-label="Start voice input"><canvas id="orb"></canvas></button>
+    <div id="status"><strong>ION</strong><span id="route" role="status">On device</span></div>
+    <button id="settings" aria-label="Settings" title="Settings (⌘,)"><svg viewBox="0 0 24 24"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
+    <button id="fold" aria-label="Minimize to orb" title="Minimize to orb"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="close" aria-label="Close" title="Close (⌘W)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="thread"><div id="question"></div><div id="answer" aria-live="polite"></div></div>
+  <form id="comp" class="open">
+    <input id="ask" aria-label="Ask ION" placeholder="Ask ION or open an app…" maxlength="4000" autocomplete="off">
+    <button id="action" aria-label="Start voice input"><svg viewBox="0 0 24 24"><g id="mic"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g><path id="send" d="M12 19V5m-6 6 6-6 6 6"/><rect id="stop" x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg></button>
+  </form>
+</div>
+<script type="text/plain" id="orbsrc">/*ORBS*/</script>
+<script type="module">
+  const $ = id => document.getElementById(id);
+  const post = (action, text = '') => webkit.messageHandlers.ion.postMessage({action, text});
+  const canvas = $('orb'), ctx = canvas.getContext('2d');
+  const source = URL.createObjectURL(new Blob([$('orbsrc').textContent], {type:'text/javascript'}));
+  const engine = await import(source);
+  URL.revokeObjectURL(source);
+  canvas.width = canvas.height = 128;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let mode = 'idle', tiny = false, visible = true, timer, phase = 0;
+  let preset = engine.r('solving',64);
+  function draw() {
+    clearTimeout(timer);
+    if (!visible || document.hidden) return;
+    ctx.setTransform(2,0,0,2,0,0);
+    ctx.clearRect(0,0,64,64);
+    engine.p(ctx,engine.M[preset.mode](64,phase,preset.opts),true,null);
+    if (reduced.matches) return;
+    const interval = mode === 'idle' ? 66 : 33;
+    phase += preset.speed * interval / 1000 * (mode === 'idle' ? 0.24 : 1);
+    timer = setTimeout(draw,interval);
+  }
+  reduced.onchange = draw;
+  document.onvisibilitychange = draw;
+  function controls() {
+    const active = mode !== 'idle', typing = !!$('ask').value.trim();
+    const icon = active ? 'stop' : typing ? 'send' : 'mic';
+    for (const id of ['mic','send','stop']) $(id).style.display = id === icon ? '' : 'none';
+    const label = active ? (mode === 'listening' ? 'Finish speaking' : 'Cancel') : 'Start voice input';
+    $('action').ariaLabel = !active && typing ? 'Send' : label;
+    $('orbButton').ariaLabel = tiny ? 'Expand ION' : label;
+    $('ask').disabled = active;
+    $('ask').placeholder = mode === 'listening' ? 'Speak, then press stop' : active ? 'Working…' : 'Ask ION or open an app…';
+  }
+  window.ion = {
+    show(state, route, question, answer) {
+      mode = state;
+      $('route').textContent = route;
+      $('question').textContent = question;
+      $('answer').textContent = answer;
+      $('thread').scrollTop = 0;
+      preset = engine.r(state === 'listening' ? 'listening' : 'solving',64);
+      controls(); draw();
+      if (!tiny && state === 'idle') $('ask').focus();
+    },
+    visible(on) { visible = on; draw(); },
+    fold(on) {
+      tiny = on;
+      document.body.classList.toggle('tiny',on);
+      controls();
+      if (!on) $('ask').focus();
+    }
+  };
+  $('ask').oninput = controls;
+  $('comp').onsubmit = event => {
+    event.preventDefault();
+    const text = $('ask').value.trim();
+    if (mode === 'idle' && text) { post('submit',text); $('ask').value = ''; controls(); }
+    else if (event.submitter || mode !== 'idle') post('voice');
+  };
+  $('orbButton').onclick = () => post(tiny ? 'expand' : 'voice');
+  for (const id of ['close','fold','settings']) $(id).onclick = () => post(id);
+  new ResizeObserver(() => post('height',String($('card').offsetHeight))).observe($('card'));
+  controls(); draw(); post('ready');
+</script></body></html>

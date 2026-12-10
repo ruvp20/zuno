@@ -21,13 +21,26 @@ enum CommandError: LocalizedError {
     }
 }
 
+func normalizedCommand(_ text: String) -> String {
+    text.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: #"(?i)^(?:hey (?:ion|jarvis)[, ]+)?(?:please |can you |could you )?"#,
+                              with: "", options: .regularExpression)
+        .replacingOccurrences(of: #"[.?!]+$"#, with: "", options: .regularExpression)
+}
+
 func appName(in text: String) throws -> String {
-    let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    for prefix in ["open ", "bring up "] where command.lowercased().hasPrefix(prefix) {
-        let name = String(command.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty { return name }
+    let command = normalizedCommand(text)
+    let lower = command.lowercased()
+    var target = ""
+    if lower.hasPrefix("get "), lower.hasSuffix(" running"), command.count > 12 {
+        target = String(command.dropFirst(4).dropLast(8))
+    } else if let prefix = ["open ", "bring up ", "launch ", "start "].first(where: lower.hasPrefix) {
+        target = String(command.dropFirst(prefix.count))
     }
-    throw CommandError.unsupported
+    if target.lowercased().hasPrefix("my ") { target = String(target.dropFirst(3)) }
+    target = target.trimmingCharacters(in: .whitespaces)
+    guard !target.isEmpty else { throw CommandError.unsupported }
+    return target
 }
 
 func resolve(_ name: String, among apps: [URL]) throws -> AppOpenPlan {
@@ -46,6 +59,10 @@ func resolve(_ name: String, among apps: [URL]) throws -> AppOpenPlan {
     var choices = matches(name)
     if choices.isEmpty, name.lowercased().hasSuffix(" browser") {
         choices = matches(String(name.dropLast(" browser".count)))
+    }
+    if choices.isEmpty {
+        let aliases = ["chrome": "Google Chrome", "vs code": "Visual Studio Code"]
+        if let fullName = aliases[name.lowercased()] { choices = matches(fullName) }
     }
     guard let target = choices.first else { throw CommandError.missing(name) }
     guard choices.count == 1 else { throw CommandError.ambiguous(name) }
@@ -75,6 +92,24 @@ struct Receipt: Encodable {
     let plan: AppOpenPlan
 }
 
+@MainActor
+func launch(_ plan: AppOpenPlan) async throws {
+    try Task.checkCancellation()
+    if let running = NSWorkspace.shared.runningApplications.first(where: {
+        !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == plan.target.path
+    }) {
+        if running.isActive || running.activate() { return }
+        throw CommandError.launchUnverified
+    }
+    let app = try await NSWorkspace.shared.openApplication(
+        at: plan.target, configuration: NSWorkspace.OpenConfiguration()
+    )
+    guard !app.isTerminated,
+          app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == plan.target.path
+    else { throw CommandError.launchUnverified }
+}
+
+#if !ION_APP
 @main
 struct AION {
     @MainActor
@@ -87,12 +122,7 @@ struct AION {
             let name = try appName(in: arguments.joined(separator: " "))
             let plan = try resolve(name, among: installedApps())
             if !dryRun {
-                let app = try await NSWorkspace.shared.openApplication(
-                    at: plan.target, configuration: NSWorkspace.OpenConfiguration()
-                )
-                guard !app.isTerminated,
-                      app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == plan.target.path
-                else { throw CommandError.launchUnverified }
+                try await launch(plan)
             }
             let receipt = Receipt(status: dryRun ? "planned" : "launched", plan: plan)
             let data = try JSONEncoder().encode(receipt)
@@ -103,3 +133,4 @@ struct AION {
         }
     }
 }
+#endif
