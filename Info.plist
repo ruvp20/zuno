@@ -7,10 +7,10 @@
 <key>CFBundleIdentifier</key><string>com.ruvp20.ion</string>
 <key>CFBundleIconFile</key><string>ION.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSMultipleInstancesProhibited</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>ION listens while you use voice input to give a command or ask a question.</string>
+<key>NSMicrophoneUsageDescription</key><string>ION uses the microphone for voice commands and, if enabled, listens on this Mac for Hey ION.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>ION converts your speech into text using on-device recognition.</string>
 </dict></plist>

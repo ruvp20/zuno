@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import Foundation
 
 struct AppOpenPlan: Encodable {
@@ -16,7 +18,7 @@ enum CommandError: LocalizedError {
         case .unsupported: return "Supported commands are “open <app>” and “bring up <app>”."
         case .missing(let name): return "No installed app matched “\(name)”."
         case .ambiguous(let name): return "More than one installed app matched “\(name)”."
-        case .launchUnverified: return "macOS did not confirm that the requested app is running."
+        case .launchUnverified: return "The system did not confirm that the requested app is running."
         }
     }
 }
@@ -46,10 +48,20 @@ func appName(in text: String) throws -> String {
 func resolve(_ name: String, among apps: [URL]) throws -> AppOpenPlan {
     func matches(_ candidate: String) -> [URL] {
         apps.filter { app in
+            #if os(macOS)
             let bundle = Bundle(url: app)
             let names = [app.deletingPathExtension().lastPathComponent,
                          bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
                          bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String]
+            #else
+            var names: [String?] = [app.deletingPathExtension().lastPathComponent]
+            #if os(Linux)
+            if let contents = try? String(contentsOf: app, encoding: .utf8),
+               let line = contents.split(separator: "\n").first(where: { $0.hasPrefix("Name=") }) {
+                names.append(String(line.dropFirst(5)))
+            }
+            #endif
+            #endif
             return names.compactMap { $0 }.contains {
                 $0.compare(candidate, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
             }
@@ -61,14 +73,22 @@ func resolve(_ name: String, among apps: [URL]) throws -> AppOpenPlan {
         choices = matches(String(name.dropLast(" browser".count)))
     }
     if choices.isEmpty {
-        let aliases = ["chrome": "Google Chrome", "vs code": "Visual Studio Code"]
-        if let fullName = aliases[name.lowercased()] { choices = matches(fullName) }
+        let aliases = ["chrome": "Google Chrome", "vs code": "Visual Studio Code",
+                       "vscode": "Visual Studio Code", "github": "GitHub Desktop",
+                       "git hub": "GitHub Desktop", "git hub desktop": "GitHub Desktop",
+                       "code": "Visual Studio Code", "terminal app": "Terminal",
+                       "settings": "System Settings", "my editor": UserDefaults.standard.string(forKey: "editor") ?? "",
+                       "editor": UserDefaults.standard.string(forKey: "editor") ?? ""]
+        let key = name.lowercased().replacingOccurrences(of: #" (app|browser)$"#, with: "", options: .regularExpression)
+        if let fullName = aliases[key], !fullName.isEmpty { choices = matches(fullName) }
+        if choices.isEmpty, key != name.lowercased() { choices = matches(key) }
     }
     guard let target = choices.first else { throw CommandError.missing(name) }
     guard choices.count == 1 else { throw CommandError.ambiguous(name) }
     return AppOpenPlan(target: target)
 }
 
+#if os(macOS)
 func installedApps() -> [URL] {
     let files = FileManager.default
     let directories = ["/Applications", "/System/Applications", "/System/Library/CoreServices",
@@ -87,11 +107,14 @@ func installedApps() -> [URL] {
     return Array(apps)
 }
 
+#endif
+
 struct Receipt: Encodable {
     let status: String
     let plan: AppOpenPlan
 }
 
+#if os(macOS)
 @MainActor
 func launch(_ plan: AppOpenPlan) async throws {
     try Task.checkCancellation()
@@ -109,24 +132,30 @@ func launch(_ plan: AppOpenPlan) async throws {
     else { throw CommandError.launchUnverified }
 }
 
+#endif
+
 #if !ION_APP
 @main
 struct AION {
     @MainActor
     static func main() async {
         var arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments == ["--platform"] { print(Host.description); return }
         let dryRun = arguments.first == "--dry-run"
         if dryRun { arguments.removeFirst() }
 
         do {
-            let name = try appName(in: arguments.joined(separator: " "))
-            let plan = try resolve(name, among: installedApps())
-            if !dryRun {
-                try await launch(plan)
+            let plans = try Catalog.resolveAll(arguments.joined(separator: " "), apps: installedApps())
+            for plan in plans {
+                if !dryRun { try await launch(plan) }
+                #if os(macOS)
+                let status = "launched"
+                #else
+                let status = "requested"
+                #endif
+                let receipt = Receipt(status: dryRun ? "planned" : status, plan: plan)
+                print(String(decoding: try JSONEncoder().encode(receipt), as: UTF8.self))
             }
-            let receipt = Receipt(status: dryRun ? "planned" : "launched", plan: plan)
-            let data = try JSONEncoder().encode(receipt)
-            print(String(decoding: data, as: UTF8.self))
         } catch {
             FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
             exit(EXIT_FAILURE)

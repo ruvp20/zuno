@@ -68,3 +68,33 @@ can return text only. Web search requires a service selection.
   RAM, energy and latency have not been benchmarked. Multi-step file, media
   and window skills, saved workflows, semantic routing and release signing
   remain pending.
+
+## ION 0.2 development build · 2026-12-11
+
+- Universal macOS development app built and ad hoc signed. The signature
+  verified across both slices. lipo reported x86_64 and arm64. Verified the
+  live graphical app on the local arm64 Mac. Windows and Linux app-launch
+  adapters have source implementations for the CLI and need target-system
+  build and runtime validation.
+- The new SpeechAnalyzer pipeline passed the offline English audio fixture
+  from scripts/speech-test.sh. Apple recognized “K Ion” at the beginning of
+  the synthesized phrase, so the wake parser accepts that spelling as well
+  as “Hey ION” and “Hey I on”. The finalized command was “open GitHub, and
+  then open notes.” Physical-microphone testing, wake false-positive rates
+  and idle microphone energy use remain pending.
+- scripts/test.sh passed ordered and implicit app lists, app aliases,
+  ambiguous matches, browser routing, window-plan fixtures and packaged
+  WebKit tests. A dry run resolved GitHub Desktop, Terminal and Search
+  from the local Mac. The live app executed “Open GitHub and then open
+  TextEdit” and displayed two successful launch receipts.
+- Inspected the rendered spatial orb and sidebar Settings in the live build.
+  About and the Settings sidebar display the detected host platform.
+- The supported compound planner covers app launch, browser page/search,
+  left/right window placement, time and date. The Spotify web handoff can
+  be planned in a named browser. Playback and account-dependent verification,
+  Finder actions, and full workflow coverage from the master spec are pending.
+  Window placement was verified at the planning layer and needs an app
+  with Accessibility permission for the live check.
+- Ran the Intel CLI slice under Rosetta outside the sandbox. It reported
+  “macOS · Apple silicon (Rosetta)”, and sysctl.proc_translated returned 1.
+  A physical Intel Mac was unavailable.

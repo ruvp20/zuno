@@ -34,6 +34,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     private let web = WKWebView()
     private let catalog = Catalog()
     private let voice = Voice()
+    private var wakeTask: Task<Void, Never>?
+    private var suspended = false
+    private var wakeLocale = ""
     private var hotKey: EventHotKeyRef?
     private var task: Task<Void, Never>?
     private var state = "idle"
@@ -64,6 +67,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         configureMenus()
         configureWindow()
         registerShortcut()
+        voice.onWake = { [weak self] in
+            guard let self else { return }
+            self.show()
+            self.transcript = ""
+            self.render("listening", "Listening…")
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(sleeping), name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         voice.onWords = { [weak self] words in
             guard let self, self.state == "listening" else { return }
             self.transcript = words
@@ -76,7 +88,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 self.render("listening", "Release to submit", text)
             } else { self.submit(text) }
         }
-        voice.onError = { [weak self] error in self?.render("idle", "Voice input", "", error) }
+        voice.onError = { [weak self] error in
+            guard let self else { return }
+            self.holding = false
+            if self.state == "idle" { self.disableWake(error) }
+            else { self.render("idle", "Voice input", "", error) }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(updateLevel),
             name: UserDefaults.didChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(visibility),
@@ -207,7 +224,55 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         loadPage()
     }
 
+    @objc private func sleeping() {
+        suspended = true
+        if voice.monitoring || state == "listening" || state == "permission" { cancel() }
+    }
+
+    @objc private func woke() {
+        suspended = false
+        refreshWake()
+    }
+
+    private func disableWake(_ error: String) {
+        UserDefaults.standard.set(false, forKey: "wake")
+        render("idle", "Hey ION paused", "", error)
+    }
+
+    private func stopWake() {
+        wakeTask?.cancel()
+        wakeTask = nil
+        if voice.monitoring { voice.cancel() }
+        js("wake", [false])
+    }
+
+    private func refreshWake() {
+        let enabled = UserDefaults.standard.bool(forKey: "wake")
+        let locale = UserDefaults.standard.string(forKey: "locale") ?? "en-US"
+        if !enabled || suspended || wakeLocale != locale {
+            let interrupted = voice.monitoring && state == "listening"
+            stopWake()
+            if interrupted { render("idle", "Voice settings changed"); return }
+        }
+        guard ready, enabled, !suspended, state == "idle", wakeTask == nil else { return }
+        wakeLocale = locale
+        wakeTask = Task {
+            do {
+                try Task.checkCancellation()
+                try await voice.start(wake: true)
+                try Task.checkCancellation()
+                js("wake", [true])
+            } catch {
+                guard !Task.isCancelled else { return }
+                voice.cancel()
+                disableWake(error.localizedDescription)
+            }
+        }
+    }
+
     @objc private func updateLevel() {
+        refreshWake()
+        js("motion", [UserDefaults.standard.object(forKey: "motion") as? Bool != false])
         window.level = !settingsVisible && UserDefaults.standard.object(forKey: "float") as? Bool != false ? .floating : .normal
     }
 
@@ -263,6 +328,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func render(_ next: String, _ route: String, _ question: String = "", _ answer: String = "") {
         state = next
+        if next == "idle" {
+            stopWake()
+            refreshWake()
+        }
         js("show", [next, route, question, answer])
     }
 
@@ -272,6 +341,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         switch body["action"] {
         case "ready":
             ready = true
+            js("motion", [UserDefaults.standard.object(forKey: "motion") as? Bool != false])
             render("idle", shortcutAvailable ? "Hold ⌃⌥Space to speak" : "Click the orb to speak")
             js("fold", [folded])
             visibility()
@@ -307,6 +377,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     private func startVoice() {
+        stopWake()
         pendingFinal = nil
         transcript = ""
         render("permission", "Starting microphone…")
@@ -324,6 +395,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     private func submit(_ text: String) {
+        stopWake()
+        if ["stop", "cancel", "be quiet"].contains(normalizedCommand(text).lowercased()) {
+            cancel()
+            return
+        }
         let input = normalizedCommand(text)
         let command = input.lowercased()
         let provider = Provider.selected
@@ -336,27 +412,19 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 let answer: String
                 if ["hi","hello","hey ion","help"].contains(command) {
                     answer = "Try “open Safari and open Notes”, ask for the time, or ask a question."
-                } else if ["what time is it","time","what's the time"].contains(command) {
-                    answer = Date.now.formatted(date: .omitted, time: .shortened)
-                } else if ["what day is it","date","what's the date"].contains(command) {
-                    answer = Date.now.formatted(date: .complete, time: .omitted)
-                } else if (try? appName(in: input)) != nil {
+                } else if (try? appName(in: input)) != nil ||
+                          command.range(of: #"^(?:search for |put |snap |move |time\b|date\b|what time|what day|what's the (?:time|date)|tell me the (?:time|date))"#, options: .regularExpression) != nil {
                     let plans = try await catalog.plan(input)
-                    for plan in plans {
+                    if plans.contains(where: { if case .place = $0 { return true }; return false }), !AXIsProcessTrusted() {
+                        throw Failure("Allow ION in Privacy & Security → Accessibility before arranging windows.")
+                    }
+                    for (index, step) in plans.enumerated() {
                         try Task.checkCancellation()
-                        let name = plan.target.deletingPathExtension().lastPathComponent
-                        render("running", "Opening \(name)…", text, completed.joined(separator: "\n"))
-                        try await launch(plan)
-                        completed.append("\(name) is running.")
+                        render("running", "Step \(index + 1) of \(plans.count)", text, completed.joined(separator: "\n"))
+                        let receipt = try await execute(step)
+                        completed.append(receipt)
                     }
                     answer = completed.joined(separator: "\n")
-                } else if command.hasPrefix("search for ") {
-                    route = "Web search"
-                    let service = SearchEngine(rawValue: UserDefaults.standard.string(forKey: "search") ?? "") ?? .off
-                    let url = try service.url(for: String(input.dropFirst(11)))
-                    try Task.checkCancellation()
-                    guard NSWorkspace.shared.open(url) else { throw Failure("Check your default browser in System Settings.") }
-                    answer = "Sent your search to the default browser."
                 } else {
                     route = provider.rawValue
                     render("running", "Asking \(route)…", text)

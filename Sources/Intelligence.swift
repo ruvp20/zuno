@@ -1,11 +1,6 @@
 import AppKit
 import FoundationModels
 
-struct Failure: LocalizedError {
-    let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
-}
-
 enum Provider: String, CaseIterable {
     case rules = "Commands only"
     case apple = "Apple Intelligence"
@@ -81,51 +76,5 @@ final class LocalChat: NSObject, URLSessionTaskDelegate {
             throw Failure("The model returned no text.")
         }
         return text
-    }
-}
-
-actor Catalog {
-    private var apps = [URL]()
-    private var refreshed = Date.distantPast
-
-    func plan(_ request: String) throws -> [AppOpenPlan] {
-        if Date().timeIntervalSince(refreshed) > 60 {
-            apps = installedApps()
-            refreshed = Date()
-        }
-        return try Self.resolveAll(request, apps: apps)
-    }
-
-    static func resolveAll(_ request: String, apps: [URL]) throws -> [AppOpenPlan] {
-        // Prefer the entire installed title, including names containing “and”.
-        let title = try appName(in: request)
-        do { return [try resolve(title, among: apps)] }
-        catch CommandError.missing { }
-        let delimiter = #"(?i)(?:,?\s+and(?: then)?\s+|,\s*(?:then\s+)?|\s+then\s+)(?=(?:open|start|launch|bring up)\s+)"#
-        let parts = request.replacingOccurrences(of: delimiter, with: "\n", options: .regularExpression)
-            .components(separatedBy: "\n")
-        guard parts.count <= 6 else { throw Failure("Open up to six apps at a time.") }
-        var seen = Set<URL>()
-        return try parts.map { try resolve(appName(in: $0), among: apps) }
-            .filter { seen.insert($0.target).inserted }
-    }
-}
-
-enum SearchEngine: String, CaseIterable {
-    case off = "Off"
-    case duck = "DuckDuckGo"
-    case google = "Google"
-
-    func url(for query: String) throws -> URL {
-        guard self != .off else { throw Failure("Choose a web search service in Settings first.") }
-        guard !query.isEmpty else { throw Failure("What would you like to search for?") }
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = self == .duck ? "duckduckgo.com" : "www.google.com"
-        components.path = self == .duck ? "/" : "/search"
-        components.queryItems = [URLQueryItem(name: "q", value: query)]
-        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = components.url else { throw Failure("Could not build a search URL.") }
-        return url
     }
 }

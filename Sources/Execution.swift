@@ -1,0 +1,58 @@
+import AppKit
+import ApplicationServices
+
+@MainActor
+func execute(_ step: Step) async throws -> String {
+    try Task.checkCancellation()
+    switch step {
+    case .open(let plan):
+        try await launch(plan)
+        return plan.target.deletingPathExtension().lastPathComponent + " is running."
+    case .page(let url, let browser):
+        if let browser {
+            let app = try await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())
+            guard app.bundleURL?.resolvingSymlinksInPath().path == browser.path else { throw CommandError.launchUnverified }
+        } else if !NSWorkspace.shared.open(url) { throw Failure("Check your default browser in System Settings.") }
+        return "Sent the page to " + (browser?.deletingPathExtension().lastPathComponent ?? "your default browser") + "."
+    case .clock(let date):
+        return date ? Date.now.formatted(date: .complete, time: .omitted) : Date.now.formatted(date: .omitted, time: .shortened)
+    case .place(let plan, let left):
+        guard AXIsProcessTrusted() else { throw Failure("Allow ION in Privacy & Security → Accessibility to position windows.") }
+        let name = plan.target.deletingPathExtension().lastPathComponent
+        guard let app = NSWorkspace.shared.runningApplications.first(where: {
+            $0.bundleURL?.resolvingSymlinksInPath().path == plan.target.path
+        }), let screen = NSScreen.main, let primary = NSScreen.screens.first else {
+            throw Failure("Open a window in " + name + " first.")
+        }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.5)
+        var raw: CFTypeRef?
+        for _ in 0..<10 {
+            if AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &raw) == .success { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { throw Failure("No usable window in " + name + ".") }
+        let window = raw as! AXUIElement
+        let frame = screen.visibleFrame
+        var point = CGPoint(x: left ? frame.minX : frame.midX, y: primary.frame.maxY - frame.maxY)
+        var size = CGSize(width: frame.width / 2, height: frame.height)
+        let position = kAXPositionAttribute as CFString
+        let dimensions = kAXSizeAttribute as CFString
+        try Task.checkCancellation()
+        guard AXUIElementSetAttributeValue(window, dimensions, AXValueCreate(.cgSize, &size)!) == .success,
+              AXUIElementSetAttributeValue(window, position, AXValueCreate(.cgPoint, &point)!) == .success
+        else { throw Failure(name + " could not be resized or moved.") }
+        try await Task.sleep(for: .milliseconds(180))
+        var actualPoint = CGPoint.zero, actualSize = CGSize.zero
+        var p: CFTypeRef?, s: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, position, &p) == .success,
+              AXUIElementCopyAttributeValue(window, dimensions, &s) == .success,
+              let p, let s, CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID(),
+              AXValueGetValue(p as! AXValue, .cgPoint, &actualPoint),
+              AXValueGetValue(s as! AXValue, .cgSize, &actualSize),
+              abs(actualPoint.x - point.x) < 5, abs(actualPoint.y - point.y) < 5,
+              abs(actualSize.width - size.width) < 5, abs(actualSize.height - size.height) < 5
+        else { throw Failure(name + " did not match the requested window size.") }
+        return name + (left ? " is on the left." : " is on the right.")
+    }
+}
