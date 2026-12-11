@@ -38,6 +38,17 @@ struct CommandTests {
         guard windows.count == 3, case .place(let notes, true) = windows[1],
               case .place(let chrome, false) = windows[2] else { fatalError("Window plan failed") }
         precondition(notes.target == apps[2] && chrome.target == apps[1])
+        let spotify = try Catalog.steps("Open Chrome and got to spotify.com then play Drake music", apps: apps, search: .off)
+        guard spotify.count == 3, case .page(let domain, let chosen) = spotify[1],
+              case .spotify(.play("Drake"), let playback) = spotify[2] else { fatalError("Spotify workflow failed") }
+        precondition(domain.host == "spotify.com" && chosen == apps[1] && playback == chosen)
+        let quit = try Catalog.steps("Open Notes, then close it", apps: apps, search: .off)
+        guard quit.count == 2, case .quit(let app) = quit[1] else { fatalError("Quit workflow failed") }
+        precondition(app.target == apps[2])
+        let finder = try Catalog.steps("Open Notes and create a folder called Projects on Desktop", apps: apps, search: .off)
+        guard finder.count == 2, case .files(.create("Projects", scope: "Desktop")) = finder[1] else {
+            fatalError("Finder workflow failed")
+        }
         let duplicate = URL(fileURLWithPath: "/Other/Search.app")
         precondition((try? resolve("Search", among: apps + [duplicate])) == nil)
         precondition((try? SearchEngine.off.url(for: "query")) == nil)

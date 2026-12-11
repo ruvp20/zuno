@@ -23,14 +23,35 @@ enum SearchEngine: String, CaseIterable {
         return url
     }
 }
+enum FileAction {
+    case create(String, scope: String)
+    case findPDFs(downloadedYesterday: Bool)
+    case moveSelection(scope: String, pdfOnly: Bool)
+    case trashSelection
+    case undo
+}
+
+enum SpotifyAction {
+    case play(String)
+    case resume, pause, next
+}
+
 enum Step {
     case open(AppOpenPlan)
     case page(URL, browser: URL?)
+    case quit(AppOpenPlan)
+    case quitBrowsers(except: AppOpenPlan)
+    case spotify(SpotifyAction, browser: URL?)
+    case files(FileAction)
     case clock(date: Bool)
     case place(AppOpenPlan, left: Bool)
 }
 
 actor Catalog {
+    static func isCommand(_ input: String) -> Bool {
+        (try? appName(in: input)) != nil ||
+        input.range(of: #"(?i)^(?:search for|go to|got to|navigate to|visit|quit|close|exit|play|pause|resume|next song|next track|skip song|put|snap|move|create|find|trash|delete|get rid of|undo|time|date|what time|what day|what's the (?:time|date)|tell me the (?:time|date))\b"#, options: .regularExpression) != nil
+    }
     private var apps = [URL]()
     private var refreshed = Date.distantPast
 
@@ -59,10 +80,24 @@ actor Catalog {
         var lastApp: AppOpenPlan?
         let sites = ["spotify": "https://open.spotify.com/", "youtube": "https://www.youtube.com/",
                      "gmail": "https://mail.google.com/", "github website": "https://github.com/"]
+        func website(_ address: String) throws -> URL {
+            let value = address.replacingOccurrences(of: #"(?i)\s+dot\s+"#, with: ".", options: .regularExpression)
+            let candidate = value.contains("://") ? value : "https://" + value
+            guard let parsed = URLComponents(string: candidate), ["http", "https"].contains(parsed.scheme ?? ""),
+                  let host = parsed.host, host.contains("."), parsed.user == nil, parsed.password == nil,
+                  !value.contains(where: \.isWhitespace), let url = parsed.url else {
+                throw Failure("Give an HTTP or HTTPS website address, such as spotify.com.")
+            }
+            return url
+        }
         func appendApp(_ title: String) throws {
             let name = title.trimmingCharacters(in: .whitespaces)
             if let browser, let site = sites[name.lowercased()], let url = URL(string: site) {
                 result.append(.page(url, browser: browser))
+                return
+            }
+            if name.range(of: #"(?i)^(?:https?://|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::[0-9]+)?(?:[/?#]|$))"#, options: .regularExpression) != nil {
+                result.append(.page(try website(name), browser: browser))
                 return
             }
             let plan = try resolve(name, among: apps)
@@ -77,7 +112,44 @@ actor Catalog {
         func clause(_ raw: String) throws {
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = text.lowercased()
-            if lower.hasPrefix("search for ") {
+            if let prefix = ["go to ", "got to ", "navigate to ", "visit "].first(where: lower.hasPrefix) {
+                let address = String(text.dropFirst(prefix.count))
+                result.append(.page(try website(sites[address.lowercased()] ?? address), browser: browser))
+            } else if let prefix = ["quit ", "close ", "exit "].first(where: lower.hasPrefix) {
+                let name = String(text.dropFirst(prefix.count))
+                if name.lowercased().hasPrefix("all browsers except ") {
+                    let keep = try resolve(String(name.dropFirst(20)), among: apps)
+                    result.append(.quitBrowsers(except: keep))
+                } else {
+                    let plan: AppOpenPlan
+                    if name.lowercased() == "it", let lastApp { plan = lastApp }
+                    else { plan = try resolve(name, among: apps) }
+                    result.append(.quit(plan))
+                    opened.remove(plan.target)
+                }
+            } else if ["play some music", "resume music", "resume spotify", "resume playback", "resume it"].contains(lower) {
+                result.append(.spotify(.resume, browser: browser))
+            } else if ["pause", "pause it", "pause that", "pause spotify", "pause music"].contains(lower) {
+                result.append(.spotify(.pause, browser: browser))
+            } else if ["next song", "next track", "skip song"].contains(lower) {
+                result.append(.spotify(.next, browser: browser))
+            } else if lower.hasPrefix("play ") {
+                let names = text.dropFirst(5).replacingOccurrences(of: #"(?i) (?:music|on spotify)(?: on spotify)?$"#, with: "", options: .regularExpression)
+                guard !names.isEmpty && names.count <= 120 else { throw Failure("Say an artist or track name.") }
+                result.append(.spotify(.play(names), browser: browser))
+            } else if let match = text.wholeMatch(of: /(?i)create (?:a )?folder (?:called |named )?(.+?) (?:on|in) (?:the )?(desktop|documents|downloads)/) {
+                result.append(.files(.create(String(match.1), scope: String(match.2))))
+            } else if ["find all pdfs downloaded yesterday", "find pdfs downloaded yesterday"].contains(lower) {
+                result.append(.files(.findPDFs(downloadedYesterday: true)))
+            } else if ["find pdfs in downloads", "find all pdfs in downloads"].contains(lower) {
+                result.append(.files(.findPDFs(downloadedYesterday: false)))
+            } else if let match = text.wholeMatch(of: /(?i)move (?:these|the selected|selected) (files|pdfs) to (?:the )?(desktop|documents|downloads)/) {
+                result.append(.files(.moveSelection(scope: String(match.2), pdfOnly: match.1.lowercased() == "pdfs")))
+            } else if ["get rid of these files", "trash these files", "move these files to trash", "trash the selected files", "delete these files"].contains(lower) {
+                result.append(.files(.trashSelection))
+            } else if ["undo the last file move", "undo the last file action", "restore the last trashed files"].contains(lower) {
+                result.append(.files(.undo))
+            } else if lower.hasPrefix("search for ") {
                 result.append(.page(try search.url(for: String(text.dropFirst(11))), browser: browser))
             } else if ["time", "what time is it", "what's the time", "tell me the time"].contains(lower) {
                 result.append(.clock(date: false))
@@ -117,7 +189,7 @@ actor Catalog {
                 }
             }
         }
-        let verbs = #"(?:open|start|launch|bring up|search for|put|snap|move|tell me the|what time|what day|what's the)\s+"#
+        let verbs = #"(?:open|start|launch|bring up|search for|go to|got to|navigate to|visit|quit|close|exit|play|pause|resume|next|put|snap|move|create|find|trash|delete|get rid of|undo|tell me the|what time|what day|what's the)(?:\s+|$)"#
         let separator = #"(?i)(?:,?\s+and(?: then)?\s+|,\s*(?:then\s+)?|\s+then\s+|\s+before\s+)(?="# + verbs + ")"
         let clauses = input.replacingOccurrences(of: separator, with: "\n", options: .regularExpression).components(separatedBy: "\n")
         guard clauses.count <= 20 else { throw Failure("Use up to 20 actions in one request.") }

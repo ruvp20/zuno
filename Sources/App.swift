@@ -1,5 +1,5 @@
 import AppKit
-import SwiftUI
+import Speech
 import WebKit
 import Carbon
 
@@ -23,16 +23,24 @@ final class AssistantWindow: NSWindow {
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private let window = AssistantWindow(contentRect: NSRect(x: 0, y: 0, width: 412, height: 130),
                                          styleMask: [.borderless, .closable, .miniaturizable], backing: .buffered, defer: false)
+    private let settingsWeb = WKWebView()
     private lazy var settings: NSWindow = {
-        let result = NSWindow(contentViewController: NSHostingController(rootView: Settings()))
-        result.title = "ION Settings"
-        result.styleMask = [.titled, .closable, .miniaturizable]
+        let result = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 810, height: 620),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        result.contentView = settingsWeb
+        result.contentMinSize = NSSize(width: 680, height: 430)
+        settingsWeb.navigationDelegate = self
+        settingsWeb.configuration.userContentController.add(self, name: "st")
+        loadPage("settings.html", on: settingsWeb)
+        result.title = "AION Settings"
         result.isReleasedWhenClosed = false
         result.center()
         return result
     }()
     private let web = WKWebView()
     private let catalog = Catalog()
+    private let finder = FinderActions()
+    private let spotify = SpotifyPlayer()
     private let voice = Voice()
     private var wakeTask: Task<Void, Never>?
     private var suspended = false
@@ -110,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         if ready && (!window.isVisible || window.isMiniaturized) && !settingsVisible { show() }
     }
 
-    private var settingsVisible: Bool { NSApp.windows.contains { $0.title == "ION Settings" && $0.isVisible } }
+    private var settingsVisible: Bool { NSApp.windows.contains { $0.title == "AION Settings" && $0.isVisible } }
 
     private func configureMenus() {
         let menu = NSMenu()
@@ -120,17 +128,17 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             item.submenu = submenu
             return submenu
         }
-        let main = group("ION")
+        let main = group("AION")
         main.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         main.addItem(.separator())
-        main.addItem(withTitle: "Hide ION", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        main.addItem(withTitle: "Quit ION", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        main.addItem(withTitle: "Hide AION", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        main.addItem(withTitle: "Quit AION", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = group("Edit")
         for (name, key, action) in [("Undo","z","undo:"), ("Cut","x","cut:"), ("Copy","c","copy:"), ("Paste","v","paste:"), ("Select All","a","selectAll:")] {
             edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
         }
         let windows = group("Window")
-        windows.addItem(withTitle: "Show ION", action: #selector(show), keyEquivalent: "1").target = self
+        windows.addItem(withTitle: "Show AION", action: #selector(show), keyEquivalent: "1").target = self
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windows.addItem(withTitle: "Close", action: #selector(closeCurrent), keyEquivalent: "w").target = self
         NSApp.mainMenu = menu
@@ -171,7 +179,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     private func configureWindow() {
-        window.title = "ION"
+        window.title = "AION"
         window.isReleasedWhenClosed = false
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -194,23 +202,16 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         web.frame = glass.bounds
         web.autoresizingMask = [.width, .height]
         web.setValue(false, forKey: "drawsBackground")
-        web.configuration.userContentController.add(self, name: "ion")
+        for channel in ["h", "c"] { web.configuration.userContentController.add(self, name: channel) }
         web.navigationDelegate = self
         glass.addSubview(web)
         window.contentView = glass
-        loadPage()
+        loadPage("ui.html", on: web)
     }
 
-    private func loadPage() {
-        let root = Bundle.main.resourceURL!.appendingPathComponent("ui")
-        func asset(_ name: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
-        }
-        do {
-            let page = try asset("ui.html").replacingOccurrences(of: "/*TOKENS*/", with: asset("tokens.css"))
-                .replacingOccurrences(of: "/*ORBS*/", with: asset("orbs.js"))
-            web.loadHTMLString(page, baseURL: nil)
-        } catch { NSApp.presentError(error) }
+    private func loadPage(_ name: String, on destination: WKWebView) {
+        do { destination.loadHTMLString(try AtticusPage.load(name), baseURL: nil) }
+        catch { NSApp.presentError(error) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -219,9 +220,13 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        ready = false
-        cancel()
-        loadPage()
+        if webView === web {
+            ready = false
+            cancel()
+            loadPage("ui.html", on: web)
+        } else {
+            loadPage("settings.html", on: settingsWeb)
+        }
     }
 
     @objc private func sleeping() {
@@ -236,7 +241,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func disableWake(_ error: String) {
         UserDefaults.standard.set(false, forKey: "wake")
-        render("idle", "Hey ION paused", "", error)
+        render("idle", "Hey AION paused", "", error)
     }
 
     private func stopWake() {
@@ -272,7 +277,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     @objc private func updateLevel() {
         refreshWake()
-        js("motion", [UserDefaults.standard.object(forKey: "motion") as? Bool != false])
+        updateOverlaySettings()
         window.level = !settingsVisible && UserDefaults.standard.object(forKey: "float") as? Bool != false ? .floating : .normal
     }
 
@@ -282,11 +287,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     @objc private func show() {
         if window.isMiniaturized { window.deminiaturize(nil) }
-        if folded { fold(false) }
+        if folded { fold(false) } else { js("fold", [false]) }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(web)
-        if ready { js("fold", [false]) }
+        if ready { js("compose", []) }
     }
 
     @objc private func openSettings() {
@@ -313,7 +318,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func resize() {
         let frame = window.frame
-        let size = folded ? NSSize(width: 52, height: 52) : NSSize(width: 412, height: normalHeight)
+        let compact = folded && !UserDefaults.standard.bool(forKey: "fullFold")
+        let size = NSSize(width: compact ? 36 : 412, height: compact ? 36 : normalHeight)
         guard size != frame.size else { return }
         let screen = window.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
         let x = max(screen.minX, min(frame.minX, screen.maxX - size.width))
@@ -323,7 +329,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func js(_ method: String, _ args: [Any]) {
         guard ready, let data = try? JSONSerialization.data(withJSONObject: args) else { return }
-        web.evaluateJavaScript("window.ion.\(method)(...\(String(decoding: data, as: UTF8.self)))", completionHandler: nil)
+        web.evaluateJavaScript("window.aion.\(method)(...\(String(decoding: data, as: UTF8.self)))", completionHandler: nil)
     }
 
     private func render(_ next: String, _ route: String, _ question: String = "", _ answer: String = "") {
@@ -335,25 +341,84 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         js("show", [next, route, question, answer])
     }
 
+    private func updateOverlaySettings() {
+        js("settings", [UserDefaults.standard.bool(forKey: "autoMinimize"),
+                        UserDefaults.standard.bool(forKey: "fullFold")])
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.webView === web,
-              let body = message.body as? [String:String], let text = body["text"], text.count <= 4000 else { return }
-        switch body["action"] {
-        case "ready":
+        guard message.frameInfo.isMainFrame else { return }
+        if message.webView === settingsWeb && message.name == "st" {
+            if let settings = message.body as? [String: Any] { handleSettings(settings) }
+            return
+        }
+        guard message.webView === web else { return }
+        if message.name == "h", let height = message.body as? Double, (28...780).contains(height) {
+            normalHeight = height
+            resize()
+            return
+        }
+        guard message.name == "c", let body = message.body as? [String: Any] else { return }
+        if body["ready"] != nil {
             ready = true
-            js("motion", [UserDefaults.standard.object(forKey: "motion") as? Bool != false])
+            updateOverlaySettings()
             render("idle", shortcutAvailable ? "Hold ⌃⌥Space to speak" : "Click the orb to speak")
-            js("fold", [folded])
             visibility()
-        case "height":
-            if !folded, let h = Double(text), (90...600).contains(h) { normalHeight = h; resize() }
-        case "submit" where state == "idle" && !text.isEmpty: submit(text)
-        case "voice": toggleVoice()
-        case "fold": fold(true)
-        case "expand": fold(false)
-        case "close": closeCurrent()
-        case "settings": openSettings()
-        default: break
+        } else if let request = body["send"] as? String, state == "idle", (1...4000).contains(request.count) {
+            submit(request)
+        } else if body["mic"] != nil { toggleVoice() }
+        else if body["type"] != nil, state == "listening" || state == "permission" { cancel() }
+        else if body["close"] != nil { closeCurrent() }
+        else if let id = body["fold"] as? Int, let height = body["h"] as? Double, (28...780).contains(height) {
+            normalHeight = height
+            folded = body["tiny"] as? Bool == true
+            resize()
+            js("foldSettled", [id])
+        } else if let text = body["copy"] as? String, text.count < 32_000 {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            js("show", ["idle", "Copied", "", ""])
+        }
+    }
+
+    private func handleSettings(_ message: [String: Any]) {
+        let defaults = UserDefaults.standard
+        if message["aion"] as? String == "set", let key = message["key"] as? String {
+            if ["wake", "autoMinimize", "fullFold", "float"].contains(key), let value = message["value"] as? Bool {
+                defaults.set(value, forKey: key)
+            } else if let value = message["value"] as? String, value.count <= 120 {
+                switch key {
+                case "provider" where Provider(rawValue: value) != nil,
+                     "search" where SearchEngine(rawValue: value) != nil,
+                     "locale" where value.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil,
+                     "model", "editor": defaults.set(value, forKey: key)
+                default: break
+                }
+            }
+            updateLevel()
+        } else if message["aion"] as? String == "ready" {
+            Task {
+                let locales = await SpeechTranscriber.installedLocales.map {
+                    let id = $0.identifier.replacingOccurrences(of: "_", with: "-")
+                    return [id, Locale.current.localizedString(forIdentifier: id) ?? id]
+                }.sorted { $0[1] < $1[1] }
+                let keys = ["wake", "autoMinimize", "fullFold", "float", "locale", "provider", "model", "editor", "search"]
+                var values: [String: Any] = ["float": true, "locale": "en-US", "provider": Provider.apple.rawValue, "search": SearchEngine.off.rawValue]
+                for key in keys { if let saved = defaults.object(forKey: key) { values[key] = saved } }
+                let icon = NSApp.applicationIconImage?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?
+                    .representation(using: .png, properties: [:])?.base64EncodedString() ?? ""
+                let payload: [String: Any] = ["values": values, "platform": Host.description, "options": [
+                    "locale": locales, "provider": Provider.allCases.map { [$0.rawValue, $0.rawValue] },
+                    "search": SearchEngine.allCases.map { [$0.rawValue, $0.rawValue] }
+                ], "icon": "data:image/png;base64," + icon]
+                if let data = try? JSONSerialization.data(withJSONObject: payload) {
+                    _ = try? await settingsWeb.evaluateJavaScript("aionSettings(\(String(decoding: data, as: UTF8.self)))")
+                }
+            }
+        } else if message["do"] as? String == "github" {
+            NSWorkspace.shared.open(URL(string: "https://github.com/ruvp20/AION")!)
+        } else if message["do"] as? String == "quit" {
+            NSApp.terminate(nil)
         }
     }
 
@@ -412,16 +477,38 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 let answer: String
                 if ["hi","hello","hey ion","help"].contains(command) {
                     answer = "Try “open Safari and open Notes”, ask for the time, or ask a question."
-                } else if (try? appName(in: input)) != nil ||
-                          command.range(of: #"^(?:search for |put |snap |move |time\b|date\b|what time|what day|what's the (?:time|date)|tell me the (?:time|date))"#, options: .regularExpression) != nil {
+                } else if Catalog.isCommand(input) {
                     let plans = try await catalog.plan(input)
                     if plans.contains(where: { if case .place = $0 { return true }; return false }), !AXIsProcessTrusted() {
-                        throw Failure("Allow ION in Privacy & Security → Accessibility before arranging windows.")
+                        throw Failure("Allow AION in Privacy & Security → Accessibility before arranging windows.")
+                    }
+                    var filePlans: [Int: FinderStep] = [:]
+                    for (index, step) in plans.enumerated() {
+                        if case .files(let action) = step { filePlans[index] = try finder.prepare(action) }
+                    }
+                    let previews = filePlans.keys.sorted().compactMap { filePlans[$0]?.preview }
+                    if !previews.isEmpty {
+                        render("running", "Waiting for Finder approval…", text)
+                        let alert = NSAlert()
+                        alert.messageText = "Approve the Finder actions?"
+                        alert.informativeText = previews.joined(separator: "\n\n")
+                        alert.addButton(withTitle: "Cancel")
+                        alert.addButton(withTitle: "Approve")
+                        show()
+                        guard alert.runModal() == .alertSecondButtonReturn else { throw Failure("Canceled before making changes.") }
                     }
                     for (index, step) in plans.enumerated() {
                         try Task.checkCancellation()
                         render("running", "Step \(index + 1) of \(plans.count)", text, completed.joined(separator: "\n"))
-                        let receipt = try await execute(step)
+                        let receipt: String
+                        switch step {
+                        case .spotify(let action, let browser): receipt = try await spotify.run(action, browser: browser)
+                        case .page(let url, let browser): receipt = try await spotify.open(url, browser: browser)
+                        case .files:
+                            guard let plan = filePlans[index] else { throw CommandError.unsupported }
+                            receipt = try finder.execute(plan)
+                        default: receipt = try await execute(step)
+                        }
                         completed.append(receipt)
                     }
                     answer = completed.joined(separator: "\n")

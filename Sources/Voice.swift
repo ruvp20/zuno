@@ -4,7 +4,7 @@ import Speech
 enum WakePhrase {
     // Restrict the trigger to the beginning of an utterance. "I on" is a common STT spelling.
     static func command(_ transcript: String) -> String? {
-        let pattern = #"(?i)^\s*(?:hey|k)[\s,]+(?:ion|i[ -]on|i[. ]+o[. ]+n)\b[\s,.!?:-]*"#
+        let pattern = #"(?i)^\s*(?:hey|k)[\s,]+(?:aion|ay[ -]on|ai[ -]on|ion|i[ -]on|i[. ]+o[. ]+n)\b[\s,.!?:-]*"#
         guard let range = transcript.range(of: pattern, options: .regularExpression) else { return nil }
         return String(transcript[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -69,7 +69,7 @@ final class Voice {
         let transcriber = SpeechTranscriber(locale: language, preset: .progressiveTranscription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let context = AnalysisContext()
-        context.contextualStrings[.general] = ["Hey Ion", "GitHub", "GitHub Desktop", "Visual Studio Code", "Chrome", "Search", "Spotify"]
+        context.contextualStrings[.general] = ["Hey AION", "Hey Ion", "GitHub", "GitHub Desktop", "Visual Studio Code", "Chrome", "Search", "Spotify"]
         try await analyzer.setContext(context)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw Failure("No compatible speech format is available.")
@@ -101,7 +101,7 @@ final class Voice {
         cancel()
         monitoring = wake
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
-            throw Failure("Allow microphone access for ION in System Settings → Privacy & Security.")
+            throw Failure("Allow microphone access for AION in System Settings → Privacy & Security.")
         }
         try Task.checkCancellation()
         let locale = Locale(identifier: UserDefaults.standard.string(forKey: "locale") ?? "en-US")

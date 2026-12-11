@@ -20,3 +20,13 @@ in its Resources/licenses directory. Settings opens that directory.
 
 Review changes against these pins before upgrading. Run the packaged overlay
 test and command fixtures after replacing assets or changing provider parsing.
+
+## AION 0.3 interface
+
+The pinned Atticus ui.html, settings.html, i18n.js, orbs.js and tokens.css
+are copied byte-for-byte. The native loader injects the licensed assets,
+the AION product name, a restrictive content policy, and separate bridge
+scripts. The original settings navigation, panels and orb modes are used.
+Unported services have disabled controls. The bridge accepts only AION's
+supported actions and settings. The original shell, agent runner,
+credentials, updater and login items are not shipped.

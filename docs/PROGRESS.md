@@ -98,3 +98,31 @@ can return text only. Web search requires a service selection.
 - Ran the Intel CLI slice under Rosetta outside the sandbox. It reported
   “macOS · Apple silicon (Rosetta)”, and sysctl.proc_translated returned 1.
   A physical Intel Mac was unavailable.
+
+## AION 0.3 development build · 2026-12-11
+
+- Renamed the app bundle, executable, menus and visible product text to AION.
+  Retained the bundle identifier so existing preferences stay available.
+  Built and opened dist/AION.app. Both x86_64 and arm64 are present in the
+  ad hoc signed binary.
+- Restored the pinned Atticus overlay, orb and complete Settings navigation.
+  Verified the original assets in WebKit and inspected the running overlay
+  plus General and Voice & Sound. AION connects supported controls through
+  a restricted bridge. Upstream-only services appear with disabled controls.
+- Live request “Open Calculator then quit it” returned separate launch and
+  verified quit receipts. “Open Chrome and go to spotify.com” returned the
+  native Chrome page handoff. The full Spotify request opened Chrome and sent
+  Drake results to Chrome, then reported that Chrome automation was unavailable.
+  No actual playback was verified. The Spotify adapter fixtures cover tab
+  reuse, exact artist matching, signed-out handling, playback-button activation
+  and the displayed track metadata. Live control also depends on Spotify
+  sign-in and Chrome's JavaScript from Apple Events option.
+- scripts/test.sh passed command planning, the packaged overlay and all
+  Settings tabs. Generated temporary files verified folder creation, PDF
+  listing, destination collision protection, move, Trash and both restores
+  via the production Finder executor. Reading a live Finder selection still
+  needs the macOS Automation grant for this app.
+- scripts/speech-test.sh passed with the synthesized “Hey Ion” audio. The app
+  accepts “Hey AION” and keeps the older pronunciation. A physical microphone
+  and spoken phrase remain needed for the live wake-word check. The app was
+  left open to the Wake word control.

@@ -8,6 +8,17 @@ func execute(_ step: Step) async throws -> String {
     case .open(let plan):
         try await launch(plan)
         return plan.target.deletingPathExtension().lastPathComponent + " is running."
+    case .quit(let plan):
+        guard let app = NSWorkspace.shared.runningApplications.first(where: {
+            !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == plan.target.path
+        }) else { return plan.target.deletingPathExtension().lastPathComponent + " was already closed." }
+        return try await quit(app)
+    case .quitBrowsers(let keep):
+        return try await quitBrowsers(except: keep)
+    case .spotify:
+        throw Failure("Spotify requires the workflow executor.")
+    case .files:
+        throw Failure("Finder requires the workflow executor.")
     case .page(let url, let browser):
         if let browser {
             let app = try await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())
@@ -55,4 +66,38 @@ func execute(_ step: Step) async throws -> String {
         else { throw Failure(name + " did not match the requested window size.") }
         return name + (left ? " is on the left." : " is on the right.")
     }
+}
+
+@MainActor
+private func quit(_ app: NSRunningApplication) async throws -> String {
+    let name = app.localizedName ?? "The app"
+    guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+          app.bundleIdentifier != "com.apple.finder" else {
+        throw Failure("Use the app menu to quit " + name + ".")
+    }
+    guard app.isTerminated || app.terminate() else { throw Failure(name + " rejected the quit request.") }
+    for _ in 0..<30 {
+        if app.isTerminated { return name + " quit." }
+        try await Task.sleep(for: .milliseconds(200))
+    }
+    throw Failure(name + " is still running. Check it for an unsaved-work prompt.")
+}
+
+@MainActor
+private func quitBrowsers(except keep: AppOpenPlan) async throws -> String {
+    let apps = NSWorkspace.shared.runningApplications.filter { app in
+        guard app.activationPolicy == .regular, let url = app.bundleURL,
+              url.resolvingSymlinksInPath().path != keep.target.path else { return false }
+        let schemes = (Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])?
+            .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] } ?? []
+        return ["http", "https"].allSatisfy(schemes.contains)
+    }
+    var results = [String]()
+    for app in apps {
+        try Task.checkCancellation()
+        do { results.append(try await quit(app)) }
+        catch is CancellationError { throw CancellationError() }
+        catch { results.append(error.localizedDescription) }
+    }
+    return results.isEmpty ? "No other running browsers were found." : results.joined(separator: "\n")
 }
