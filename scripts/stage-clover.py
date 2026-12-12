@@ -13,6 +13,7 @@ stage = Path(sys.argv[1])
 app = Path(sys.argv[2])
 contents = app / 'Contents'
 resources = contents / 'Resources'
+version = '1.0.2'
 
 def replace_once(text, original, new):
     if text.count(original) != 1:
@@ -81,7 +82,7 @@ func zunoMark(size: CGFloat = 18, filled: Bool = false) -> NSImage {
 version_begin = swift.index('    static let version: String = {')
 version_end = swift.index('    static func check(', version_begin)
 swift = (swift[:version_begin]
-         + '    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.1"\n'
+         + f'    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "{version}"\n'
          + swift[version_end:])
 swift = replace_once(swift, r'        if why != wakeWhy { wakeWhy = why; NSLog("Wake word: %@", why.isEmpty ? "listening" : "waits (\(why))") }   // app.err shows why it is not listening',
                      r'''        if why != wakeWhy {
@@ -147,6 +148,61 @@ swift = replace_once(swift, '''        if src.isEmpty || ProcessInfo.processInfo
             done(); return
         }''')
 swift = swift.replace('https://github.com/joinhackyard/clover")!)', 'https://github.com/ruvp20/AION")!)')
+
+# Check the macOS grant before entering any ScreenCaptureKit path. The OS can
+# invalidate a grant after a change of signing identity, even under the same app name.
+swift = replace_once(swift, '''        case "screen":
+            // First click: only macOS's own prompt (its button lands on the right list). Opening Settings at the
+            // same time put people in the wrong section; later clicks, when macOS won't prompt again, open Settings.
+            if UserDefaults.standard.bool(forKey: "askedScreen") { if !CGPreflightScreenCaptureAccess() { settings("ScreenCapture") } }
+            else { UserDefaults.standard.set(true, forKey: "askedScreen"); if CGRequestScreenCaptureAccess() { screenGrantedDuringSetup = true } else { help("ScreenCapture") } }
+''', '''        case "screen":
+            if !CGPreflightScreenCaptureAccess() { settings("ScreenCapture") }
+''')
+swift = replace_once(swift, '''            await Self.captureStop?.value
+            let all = try? await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:false)
+            guard let self, generation == token, shown else { return }
+''', '''            await Self.captureStop?.value
+            guard let self, generation == token, shown else { return }
+            guard CGPreflightScreenCaptureAccess() else { starting = false; return }
+            let all = try? await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:false)
+            guard generation == token, shown else { return }
+''')
+swift = replace_once(swift, '        let capturing = (try? capture.run()) != nil',
+                     '        let capturing = CGPreflightScreenCaptureAccess() && (try? capture.run()) != nil')
+swift = replace_once(swift, 'if [4, 5].contains(CommandLine.arguments.count), CommandLine.arguments[1] == "--look" {\n',
+                     '''if [4, 5].contains(CommandLine.arguments.count), CommandLine.arguments[1] == "--look" {
+    guard CGPreflightScreenCaptureAccess() else { exit(EX_NOPERM) }
+    guard !NSScreen.screens.isEmpty else { exit(1) }
+''')
+swift = replace_once(swift, '   // ScreenCaptureKit needs a window-server connection; without it the fallback screencapture shows the box',
+                     '   // ScreenCaptureKit needs a window-server connection.')
+swift = replace_once(swift, 'if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--text" {\n',
+                     '''if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--text" {
+    guard CGPreflightScreenCaptureAccess() else { exit(EX_NOPERM) }
+''')
+# The accurate Vision model can stall while initializing in the short-lived
+# window reader on macOS 27. Use Vision's fast model for UI text.
+swift = replace_once(swift, '            let req = VNRecognizeTextRequest(); req.usesLanguageCorrection = false\n',
+                     '''            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .fast
+            req.usesLanguageCorrection = false
+''')
+swift = replace_once(swift, '    static func fingerprint(_ map: Map, around spot: CGPoint? = nil) -> [UInt8] {\n',
+                     '''    static func fingerprint(_ map: Map, around spot: CGPoint? = nil) -> [UInt8] {
+        guard CGPreflightScreenCaptureAccess() else { return [] }
+''')
+swift = replace_once(swift, '        self.format = format; self.feed = feed; self.micFeed = micFeed\n',
+                     '''        guard CGPreflightScreenCaptureAccess() else { throw NSError(domain: "Meeting", code: Int(EX_NOPERM)) }
+        self.format = format; self.feed = feed; self.micFeed = micFeed
+''')
+swift = replace_once(swift, '''                    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+''', '''                    guard CGPreflightScreenCaptureAccess() else {
+                        js("error", "Allow Zuno in System Settings → Screen & System Audio Recording.")
+                        return
+                    }
+                    let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+''')
 (stage / 'main.swift').write_text(swift)
 
 for name in ('clover.py', 'clover_engine.py'):
@@ -158,6 +214,24 @@ for name in ('clover.py', 'clover_engine.py'):
     if requested in {'github', 'githup', 'geitub', 'geethub', 'geethubdekstop', 'geethubdesktop'} and 'GitHub Desktop' in apps:
         return 'GitHub Desktop'
     exact = [a for a in apps if key(a) == requested]''')
+        text = replace_once(text, '''        # Zuno.app takes it, leaving its own box out; plain screencapture is the fallback (box included)
+        try:
+            r = subprocess.run([APP, '--look', str(i), path] + ([str(window['windowID'])] if i == home else []), capture_output=True, text=True)
+        except FileNotFoundError:
+            r = subprocess.CompletedProcess([APP], 1, stdout='')
+        if r.returncode:
+            subprocess.run(['screencapture', '-x', '-D', str(i), '-t', 'jpg', path])
+            subprocess.run(['sips', '-Z', '1280', '-s', 'formatOptions', '70', path], capture_output=True)
+''', '''        # The signed app checks Screen Recording access before capturing.
+        try:
+            r = subprocess.run([APP, '--look', str(i), path] + ([str(window['windowID'])] if i == home else []), capture_output=True, text=True)
+        except FileNotFoundError:
+            return None
+        if r.returncode or not os.path.isfile(path):
+            Path(path).unlink(missing_ok=True)
+            return None
+''')
+        text = replace_once(text, 'if os.path.exists(r[0])]\n    if target:', 'if r is not None]\n    if target:')
         text = text.replace('github.com/joinhackyard/clover/issues/new', 'github.com/ruvp20/AION/issues/new')
     target = resources / name
     target.write_text(text)
@@ -192,7 +266,7 @@ shutil.copy2(root / 'docs' / 'PROGRESS.md', resources)
 
 info = {
     'CFBundleIdentifier': 'com.ruvp20.ion', 'CFBundleName': 'Zuno', 'CFBundleDisplayName': 'Zuno',
-    'CFBundleExecutable': 'Zuno', 'CFBundleVersion': '1000001', 'CFBundleShortVersionString': '1.0.1',
+    'CFBundleExecutable': 'Zuno', 'CFBundleVersion': '1000002', 'CFBundleShortVersionString': version,
     'CFBundlePackageType': 'APPL', 'CFBundleIconFile': 'Zuno.icns', 'LSUIElement': True, 'LSMinimumSystemVersion': '26.0',
     'LSMultipleInstancesProhibited': True, 'ZunoCommit': '6a61800f0ce7f9aa47696c81ffae052e41605138',
     'NSMicrophoneUsageDescription': 'Zuno uses the microphone for voice requests and the optional wake word.',

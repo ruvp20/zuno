@@ -43,6 +43,21 @@ with tempfile.TemporaryDirectory(prefix='zuno-fixture-') as config:
         assert worker.app_heard('chrime') == 'Google Chrome'
         assert worker.app_named('Chrome history') is None
         assert worker.app_heard('/bin/bash') is None
+    with patch.object(worker, 'screens', return_value=[('Fixture', 0, 0, 640, 480, True)]), \
+         patch.object(worker, 'pref', return_value=False), patch.object(worker.subprocess, 'run') as run:
+        run.return_value.returncode = 77
+        assert worker.look() == []
+        run.assert_called_once()
+        assert run.call_args.args[0][:3] == [worker.APP, '--look', '1']
+        assert not Path(run.call_args.args[0][3]).exists()
+        def capture(args, **kwargs):
+            Path(args[3]).write_bytes(b'fixture')
+            return worker.subprocess.CompletedProcess(args, 0, stdout='')
+        run.side_effect = capture
+        shots = worker.look()
+        assert len(shots) == 1 and Path(shots[0][0]).read_bytes() == b'fixture'
+        Path(shots[0][0]).unlink()
+    print('Screen worker passed the denied and successful capture fixtures')
     with patch.object(worker, 'ask_user', side_effect=AssertionError('Unexpected prompt')), \
          patch.object(worker, 'free_focus'), patch.object(worker.subprocess, 'run') as run:
         # Read the actual installed app catalog first, ahead of the mocked launch.

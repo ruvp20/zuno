@@ -34,4 +34,5 @@ if ! mv "$app" dist/Zuno.app; then
     if [[ -d "$stage/Previous.app" ]]; then mv "$stage/Previous.app" dist/Zuno.app; fi
     exit 1
 fi
+rm -rf "$stage"
 echo "Built dist/Zuno.app from the pinned Clover source"

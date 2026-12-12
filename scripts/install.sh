@@ -7,7 +7,6 @@ destination="/Applications/Zuno.app"
 bundle_id="com.ruvp20.ion"
 
 codesign --verify --strict --all-architectures "$source_app"
-mkdir -p .build
 
 if [[ -e "$destination" ]]; then
     installed_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$destination/Contents/Info.plist")
@@ -38,12 +37,11 @@ for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.r
 '
 
 if [[ -e "$destination" ]]; then
-    backup=$(mktemp -d .build/previous-install.XXXXXX)
-    mv "$destination" "$backup/Zuno.app"
+    mv "$destination" "$stage/Previous.app"
 fi
 if ! mv "$stage/Zuno.app" "$destination"; then
-    if [[ -n "${backup:-}" ]]; then mv "$backup/Zuno.app" "$destination"; fi
+    if [[ -d "$stage/Previous.app" ]]; then mv "$stage/Previous.app" "$destination"; fi
     exit 1
 fi
-rmdir "$stage"
+rm -rf "$stage"
 echo "Installed $destination"

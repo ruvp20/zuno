@@ -53,6 +53,12 @@ ad hoc build to a signed build. The install script checks that updates satisfy
 the installed app’s signing requirement before replacing it.
 [Apple’s signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
+If screen features report that access is unavailable, go to **Zuno Settings →
+Account & Access → Screen Recording** to open the macOS privacy pane. Enable
+the app at `/Applications/Zuno.app` and relaunch it if macOS asks. Zuno checks
+the macOS grant before using screen context. An older build’s Screen Recording
+entry may need to be replaced with the installed app.
+
 ## Source and attribution
 
 The active app is built from `vendor/clover`. The previous Zuno implementation
