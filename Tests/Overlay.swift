@@ -11,10 +11,32 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
     static func main() throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        let panel = AssistantPanel(contentRect: NSRect(x: 100, y: 100, width: 36, height: 36),
+                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.configure()
+        precondition(panel.collectionBehavior.contains([.transient, .ignoresCycle]))
+        precondition(panel.isExcludedFromWindowsMenu && !panel.canBecomeMain && panel.canBecomeKey)
+        precondition(panel.tabbingMode == .disallowed && panel.styleMask.contains(.nonactivatingPanel))
+        var moves = 0
+        panel.didDrag = { moves += 1 }
+        func mouse(_ type: NSEvent.EventType, _ point: NSPoint) {
+            panel.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
+        }
+        for size in [NSSize(width: 36, height: 36), NSSize(width: 412, height: 170)] {
+            panel.setContentSize(size)
+            let start = panel.frame.origin
+            mouse(.leftMouseDown, NSPoint(x: 22, y: size.height - 20))
+            mouse(.leftMouseDragged, NSPoint(x: 72, y: size.height - 10))
+            mouse(.leftMouseUp, NSPoint(x: 22, y: size.height - 20))
+            precondition(panel.frame.origin == NSPoint(x: start.x + 50, y: start.y + 10))
+        }
+        precondition(moves == 2)
+        print("Expanded and compact orb drags and utility panel behavior passed")
         let test = OverlayTest()
         for channel in ["h", "c"] { test.overlay.configuration.userContentController.add(test, name: channel) }
         test.settings.configuration.userContentController.add(test, name: "st")
-        let root = URL(fileURLWithPath: "dist/AION.app/Contents/Resources/ui", isDirectory: true)
+        let root = URL(fileURLWithPath: "dist/Zuno.app/Contents/Resources/ui", isDirectory: true)
         test.overlay.loadHTMLString(try AtticusPage.load("ui.html", root: root), baseURL: nil)
         test.settings.loadHTMLString(try AtticusPage.load("settings.html", root: root), baseURL: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { exit(2) }
@@ -34,6 +56,7 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
             if body["ready"] != nil {
                 overlay.evaluateJavaScript("""
                   if (!document.querySelector('#orb').width) throw Error('orb');
+                  if (document.querySelector('#point').disabled || !document.querySelector('#point').title.includes('Share a window')) throw Error('screen picker entry point');
                   aion.show('running', 'Local', 'hello', '');
                   aion.show('idle', 'Local', 'hello', '<b>example</b>');
                   if (document.querySelector('#thread .a b')) throw Error('unsafe answer');
@@ -51,8 +74,26 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
             settings.evaluateJavaScript("""
               if (document.querySelectorAll('nav button[data-s]').length < 10) throw Error('missing tabs');
               if (document.querySelector('[data-k="wakeWord"]').disabled) throw Error('wake toggle');
+              const data = {version:'0.4.0',platform:'macOS',status:'Listening for “Zuno” or “Hey Zuno”.',options:{microphone:[['automatic','System default']]},values:{wake:true,wakeName:'Zuno',talkMode:'toggle',volume:0.4,voiceRate:175,microphone:'automatic'}};
+              aionSettings(data);
+              const wake = document.querySelector('[data-k=wakeWord]');
+              if (!wake.checked || document.querySelector('[data-k=wakeWordName]').value !== 'Zuno') throw Error('saved wake settings');
+              const mute = document.querySelector('[data-k=speak]');
+              mute.click();
+              if (!wake.checked || !mute.checked) throw Error('preference repaint lost another setting');
+              if (!document.querySelector('[data-k=talkMode] [data-v=toggle]').classList.contains('on')) throw Error('shortcut mode');
+              if (!document.querySelector('[data-k=microphone]').selectedOptions.length) throw Error('microphone list');
+              for (const button of document.querySelectorAll('nav [data-s]')) {
+                button.click();
+                if (!document.getElementById(button.dataset.s).classList.contains('on')) throw Error('navigation '+button.dataset.s);
+              }
               st.tab('voice');
+              for (const id of ['agentsnav','saveRoutine','dictate','meetingClip','saveNote','saveAlias','editRoutines','configureProvider','releases','privacy-speech','whisperDownload']) {
+                const control = document.getElementById(id);
+                if (control.disabled || !control.onclick) throw Error('missing behavior for '+id);
+              }
               if (!document.querySelector('#voice').classList.contains('on')) throw Error('voice tab');
+              if (document.querySelector('#zunoPickScreen').disabled || document.querySelector('#zunoTestCue').disabled) throw Error('screen and listening settings');
             """) { _, error in
                 if let error { print(error); exit(5) }
                 self.settingsLoaded = true

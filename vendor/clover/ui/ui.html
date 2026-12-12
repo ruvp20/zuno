@@ -1,0 +1,1593 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Clover overlay, by Hackyard (hackyard.org). Clover.app loads this, puts orbs.js in place of the marker below, and calls window.ui.* -->
+<style>
+  /* ── Clover's tokens, shared with the windows (settings, onboarding, agents, meeting). Light: warm paper; dark: a warm near-black
+     the box paints over its native glass. ink-3 and the light accent are for marks and fills, never small text (they miss AA). ── */
+  :root {
+    color-scheme: light;
+    --bg: #FBF8F3; --surface: #FFFFFF; --ink: #1D1B18; --ink-2: #5E5A53; --ink-3: #8F8A81; --line: rgba(29,27,24,.09);
+    --accent: #2E9E6A; --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent); --sage: #A8C3A0; --petal: #F2A7B8; --sun: #F4C76B;
+    /* derived: text-safe green, the filled button, quiet fills, a stronger hairline, soft layered shadows */
+    --accent-ink: #1A6B46; --accent-fill: #237F55; --on-accent: #FFFFFF;
+    --fill: rgba(29,27,24,.04); --fill-2: rgba(29,27,24,.07); --line-2: rgba(29,27,24,.15);
+    --danger: #B4473A; --danger-ink: #A33F33; --warn-ink: #7A5710; --sun-soft: color-mix(in oklab, var(--sun) 26%, transparent);
+    --petal-soft: color-mix(in oklab, var(--petal) 26%, transparent); --star: #8A5E00; --go-kbd: rgba(0,0,0,.16); --on-danger: #FFFFFF;
+    --q-bg: color-mix(in oklab, var(--accent) 9%, var(--surface));
+    --paint: color-mix(in srgb, var(--bg) 97%, transparent);
+    --shadow: 0 0 0 .5px var(--line), 0 1px 2px rgba(29,27,24,.04), 0 4px 12px -2px rgba(29,27,24,.05), 0 12px 28px -12px rgba(29,27,24,.1);
+    --shadow-sm: 0 0 0 .5px var(--line), 0 1px 2px rgba(29,27,24,.05);
+    --rim: inset 0 0 0 .5px var(--line-2);
+    --ring: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent);
+    /* motion: strong ease-out for enters, faster exits, springs sampled from a damped oscillator (ζ 1, .82, .68) */
+    --ease: cubic-bezier(.23, 1, .32, 1); --ease-out: var(--ease); --ease-in-out: cubic-bezier(.77, 0, .175, 1); --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+    --spring: linear(0, .058, .18, .321, .455, .573, .671, .75, .812, .86, .897, .924, .945, .96, .971, .979, .985, .989, .992, .994, 1);
+    --spring-soft: linear(0, .027, .095, .186, .288, .392, .492, .584, .667, .738, .799, .85, .891, .924, .95, .97, .984, .995, 1.002, 1.007, 1.009, 1.011, 1.011, 1.011, 1.01, 1.009, 1.008, 1.007, 1.006, 1.005, 1);
+    --spring-bounce: linear(0, .036, .126, .245, .377, .509, .631, .739, .829, .902, .958, .999, 1.027, 1.044, 1.052, 1.054, 1.052, 1.047, 1.041, 1.033, 1.026, 1.02, 1.014, 1.009, 1.005, 1.002, 1, .998, .998, .997, 1);
+    --enter: 260ms; --exit: 160ms; --press: 120ms;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1A1917; --surface: #23221F; --ink: #F4F1EA; --ink-2: #B9B4AA; --ink-3: #85807A; --line: rgba(244,241,234,.09);
+    --accent: #4CC38A; --accent-ink: #4CC38A; --accent-fill: #4CC38A; --on-accent: #10231A;
+    --fill: rgba(244,241,234,.05); --fill-2: rgba(244,241,234,.08); --line-2: rgba(244,241,234,.14);
+    --danger: #E3806D; --danger-ink: #EE9583; --warn-ink: #F4C76B; --sun-soft: color-mix(in oklab, var(--sun) 16%, transparent);
+    --petal-soft: color-mix(in oklab, var(--petal) 16%, transparent); --star: #F4C76B; --go-kbd: rgba(16,35,26,.14); --on-danger: #2A120D;
+    --q-bg: color-mix(in oklab, var(--accent) 14%, var(--surface));
+    --paint: color-mix(in srgb, var(--bg) 90%, transparent);
+    --shadow: 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.2), 0 10px 26px -10px rgba(0,0,0,.45);
+    --shadow-sm: 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.25);
+    --rim: inset 0 0 0 .5px var(--line-2), inset 0 1px 0 rgba(255,255,255,.04);
+  } }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1A1917; --surface: #23221F; --ink: #F4F1EA; --ink-2: #B9B4AA; --ink-3: #85807A; --line: rgba(244,241,234,.09);
+    --accent: #4CC38A; --accent-ink: #4CC38A; --accent-fill: #4CC38A; --on-accent: #10231A;
+    --fill: rgba(244,241,234,.05); --fill-2: rgba(244,241,234,.08); --line-2: rgba(244,241,234,.14);
+    --danger: #E3806D; --danger-ink: #EE9583; --warn-ink: #F4C76B; --sun-soft: color-mix(in oklab, var(--sun) 16%, transparent);
+    --petal-soft: color-mix(in oklab, var(--petal) 16%, transparent); --star: #F4C76B; --go-kbd: rgba(16,35,26,.14); --on-danger: #2A120D;
+    --q-bg: color-mix(in oklab, var(--accent) 14%, var(--surface));
+    --paint: color-mix(in srgb, var(--bg) 90%, transparent);
+    --shadow: 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.2), 0 10px 26px -10px rgba(0,0,0,.45);
+    --shadow-sm: 0 0 0 .5px var(--line-2), 0 1px 2px rgba(0,0,0,.25);
+    --rim: inset 0 0 0 .5px var(--line-2), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; -webkit-user-select: none; cursor: default;
+    font: 13px/1.4 var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; font-feature-settings: "kern"; }
+  html { background: var(--paint); }   /* paper in light; in dark a warm tint over the native glass, which still shows through a little */
+  html.theming, html.theming * { transition: color .25s ease, background-color .25s ease, border-color .25s ease, box-shadow .25s ease !important; }   /* a theme switch eases instead of flashing */
+  /* the panel's edge: one hairline, never a glow */
+  html::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; border-radius: 18px; box-shadow: var(--rim); }
+  #card { padding: 12px 16px 16px; box-sizing: border-box; transform-origin: 50% 0; display: flex; flex-direction: column; max-height: var(--screen-height, 10000px);
+    animation: boxin 200ms var(--ease) both; }
+  #card.again { animation: none; }
+  #card.held { box-sizing: border-box; display: flex; flex-direction: column; }   /* dragged to a height: keep it */
+  #card.held #comp { margin-top: auto; } #card.held #thread { margin-bottom: 14px; }
+  /* gestures: the card follows two fingers; on release it springs home (a little bounce: the fingers carried it) or carries on off */
+  #card.springing, .springing { transition: transform 460ms var(--spring-bounce), opacity 200ms var(--ease), filter 200ms var(--ease) !important; }
+  .swiping { transition: none !important; }   /* while fingers are on it, it moves with them and nothing else */
+  #card.flying, .flying { transition: transform 240ms cubic-bezier(.2, .6, .4, 1), opacity 200ms var(--ease) !important; }
+
+  /* ── header: the clover, one status line, quiet controls ── */
+  #head { display: flex; align-items: center; gap: 8px; height: 40px; flex: none; }
+  canvas { width: 36px; height: 36px; flex: none; margin-left: -4px; }
+  #status { flex: 1 0 64px; min-width: 64px; font-size: 13px; font-weight: 500; letter-spacing: -.08px; line-height: 22px; color: var(--ink-2); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  #status span { display: inline-block; max-width: 100%; vertical-align: top; overflow: hidden; text-overflow: ellipsis; animation: statusin 220ms var(--ease) both; }
+  /* working: a slow, low-contrast sheen across the words, the only "busy" signal besides the clover */
+  #status.live span { background: linear-gradient(90deg, var(--ink-2) 0 35%, var(--ink) 50%, var(--ink-2) 65% 100%); background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: statusin 220ms var(--ease) both, sheen 2.2s linear infinite; }
+  #fold { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; display: grid; place-items: center; cursor: pointer;
+    background: none; color: var(--ink-2); transition: color 150ms ease, background-color 150ms ease, opacity 160ms ease, transform var(--press) var(--ease); }
+  #fold:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); }
+  #fold svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #x { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2);
+    background: var(--fill); transition: background-color 150ms ease, color 150ms ease, transform var(--press) var(--ease); }
+  #x svg { width: 8px; height: 8px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  #x.hot { background: var(--fill-2); color: var(--ink); }
+  #x:active { transform: scale(.94); }
+
+  /* minimized: just the header. Its content leaves at once; the box's sprung height does the folding */
+  body.folded #card { padding: 4px 16px; min-height: 0 !important; }
+  body.folded :is(#thread, #comp, #pointbar, #mode, #agents-pill, .e, #grip) { display: none !important; }
+  body.folded #fold { opacity: 0; pointer-events: none; }
+  body.folded:is(:hover,.hot) #fold, body.folded #fold:focus-visible { opacity: 1; pointer-events: auto; }
+  body.folded #status span:empty::before { content: 'Done'; }
+
+  /* ── the thread ── Automatic following must be immediate: repeated live updates keep restarting a smooth scroll below the current turn. */
+  #thread { container-type: inline-size; max-height: 420px; min-height: 0; overflow-y: auto; padding: 2px 6px 6px; margin: 0 -6px -6px;   /* a gutter: card shadows and rings aren't clipped flat */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 100%); }
+  #thread::-webkit-scrollbar { width: 0; }
+  #thread:empty { display: none; }
+  .turn { padding-top: 10px; animation: rise var(--enter) var(--ease) both; }
+  .turn + .turn { margin-top: 16px; padding-top: 16px; border-top: .5px solid var(--line); }
+  .turn.old .a { color: var(--ink-2); transition: color 300ms ease; }
+
+  /* your words: a soft bubble on the right. While you talk, new words settle in and the newest (still changing) word stays light */
+  .q { margin-left: auto; width: fit-content; max-width: 82%; padding: 8px 13px; border-radius: 16px 16px 5px 16px; box-sizing: border-box;
+    background: var(--q-bg); box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--accent) 22%, transparent);
+    font-size: 15px; line-height: 1.45; letter-spacing: -.12px; color: var(--ink); overflow-wrap: anywhere; cursor: pointer; transform-origin: 100% 100%;
+    animation: bubble 300ms var(--spring-soft) both; }
+  .q .lw { animation: lw 240ms var(--ease) backwards; transition: opacity 220ms ease; }
+  .q.live .lw.tail { opacity: .55; }
+  .shot { display: block; margin: 0 0 6px auto; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: none; cursor: zoom-in;
+    box-shadow: var(--shadow-sm); animation: rise var(--enter) var(--ease) both; }   /* the marked crop, sent with this ask */
+  .shot img { display: block; max-width: 120px; max-height: 72px; transition: max-width 260ms var(--ease), max-height 260ms var(--ease); }
+  .shot.big { max-width: 86%; cursor: zoom-out; } .shot.big img { max-width: 100%; max-height: 220px; }
+  .q.empty:not(.hear) { display: none; }
+  .q.empty.hear { color: var(--ink-2); background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }   /* voice: an outline that waits for words */
+  .q.empty.hear::before { content: "Listening…"; }
+  .q.reply { margin-top: 14px; }   /* a spoken answer to a choices card, in the card's place */
+
+  /* ── dictation: a small pill, just the clover and its wave (and the lock once locked). Released, it folds into a circle with the
+     working clover, then a check; a message is one short line. The panel takes #card's size (fit) and animates to it, so each state
+     morphs into the next ── */
+  body.dictate #card { flex-direction: row; align-items: center; justify-content: center; gap: 8px; width: max-content; min-width: 36px; min-height: 36px; margin: 0 auto; padding: 0 12px 0 4px; animation: none; }
+  body.dictate:is(.finishing, .done) #card { padding: 0 4px; }
+  body.dictate.said #card { padding: 4px 14px 4px 4px; }
+  body.dictate #head { height: auto; } body.dictate #head > :not(#orb), body.dictate :is(#thread, #comp, #pointbar, .e, #grip) { display: none; }
+  body.dictate #orb { width: 28px; height: 28px; margin: 0; animation: morph 260ms var(--spring-soft) both; }
+  #dictwave { display: none; }
+  /* the wave: nine bars that rise from the middle out, each on its own spring (driven from script by transform only) */
+  body.dictate.hearing #dictwave { display: flex; align-items: center; gap: 3px; height: 28px; flex: none; }
+  #dictwave i { display: block; width: 3px; height: 18px; border-radius: 2px; background: var(--accent); transform: scaleY(.17); transform-origin: 50% 50%; will-change: transform; }
+  #check { display: none; }
+  body.dictate.done #check { display: grid; place-items: center; position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); animation: morph 300ms var(--spring-bounce) both; }
+  body.dictate.done #check::before { content: ""; width: 11px; height: 5.5px; margin-top: -3px; border-left: 2px solid var(--accent-ink); border-bottom: 2px solid var(--accent-ink); border-radius: 1px;
+    transform: rotate(-45deg); clip-path: inset(0 0 0 0); animation: tick 260ms var(--ease) 80ms both; }   /* the check draws itself in */
+  #lock { display: none; flex: none; width: 10px; height: 13px; color: var(--ink-2); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  #lock rect { fill: currentColor; stroke: none; }
+  body.dictate.locked #lock { display: block; animation: rise 220ms var(--ease) both; }
+  /* locked (double tap): the pill wears a warm sun ring; the panel's corners clip it to the pill */
+  body.dictate::after { content: ""; position: fixed; inset: 0; border-radius: 18px; pointer-events: none; opacity: 0; transition: opacity 220ms var(--ease);
+    box-shadow: inset 0 0 0 1.5px rgba(244,199,107,.85); }
+  body.dictate.locked::after { opacity: 1; }
+  .dn { display: none; }
+  body.dictate .dn { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* not shown, still read out ("Cleaning up…", "Inserted") */
+  body.dictate.said .dn { display: flex; position: static; align-items: center; gap: 6px; width: auto; height: auto; max-width: 290px; overflow: visible; clip-path: none; white-space: normal;
+    font-size: 13px; line-height: 18px; color: var(--ink); animation: rise 220ms var(--ease) both; }
+  .dn button { border: 0; border-radius: 7px; padding: 3px 8px; font: 500 13px var(--font); color: var(--accent-ink); background: none; cursor: pointer; flex: none;
+    transition: background-color 150ms ease, transform var(--press) var(--ease); }
+  .dn button:is(:hover,.hot) { background: var(--fill-2); } .dn button:active { transform: scale(.97); }
+  .dn button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dn .idea { flex: 1 1 auto; min-width: 0; padding: 0; color: inherit; font-weight: 400; text-align: left; background: none !important; } .dn .ideax { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--ink-2); }
+  .dn .ideax svg { width: 8px; height: 8px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .dn.tick { animation: rise 220ms var(--ease) both; }
+  .dn.tick::before { content: ""; flex: none; width: 8px; height: 4px; border-left: 1.5px solid var(--accent-ink); border-bottom: 1.5px solid var(--accent-ink); transform: translateY(-1px) rotate(-45deg); }
+
+  /* ── what Clover is doing: a short list, the live step with a softly pulsing dot ── */
+  .steps { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .steps:empty { display: none; }
+  .steps[data-more]::before { content: "+" attr(data-more) " earlier"; font-size: 12px; color: var(--ink-2); padding-left: 14px; }
+  .step { font-size: 13px; line-height: 18px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; white-space: nowrap;
+    overflow: hidden; animation: stepin var(--enter) var(--ease) both; }
+  .step::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); opacity: .55;
+    transition: background-color 200ms ease, opacity 200ms ease, transform 260ms var(--spring-soft); }
+  .step span { overflow: hidden; text-overflow: ellipsis; }
+  .step.live { color: var(--ink); }
+  .step.live::before { background: var(--accent); opacity: 1; animation: breathe 1.4s ease-in-out infinite; }
+  .step.done::before { background: var(--accent); opacity: .45; transform: scale(.85); }
+  .step.cut { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--line-2); }
+  /* The mini's picture is drawn under this see-through page, so nothing may sit or scroll over it: the mini is not sticky and the
+     steps stay in flow below it, clipped to their own box. Three rows tall, so adding steps never moves the mini; older rows slide out the top. */
+  .turn.preview .steps { height: 58px; margin-top: 6px; gap: 2px; justify-content: flex-end; overflow: clip;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); }
+  .turn.preview .steps[data-more]::before { content: none; }
+  .turn.preview .step { flex: none; animation: none; }
+
+  /* ── the mini screen: the target window, live, in a calm frame ── */
+  .mini { display: grid; grid-template-rows: 0fr; margin-top: 0; opacity: 0; transform: translateY(6px) scale(.97);
+    transform-origin: top left; transition: grid-template-rows 300ms var(--ease), margin 300ms var(--ease), opacity 220ms var(--ease), transform 300ms var(--spring-soft); }
+  .mini.on { grid-template-rows: 1fr; margin-top: 10px; opacity: 1; transform: none; }
+  .mini-inner { min-height: 0; overflow: hidden; padding: 0 4px; margin-left: -4px; }
+  .mini-view { position: relative; display: block; padding: 0; width: 100%; height: calc((100cqw - 4px) * .625); border: 0;   /* 16:10 of its width (4px: .mini-inner's inset). Not aspect-ratio: WebKit then keeps the mini's row at its old height when the box widens, so the picture covers the steps */
+    border-radius: 12px; background: transparent; overflow: hidden; cursor: pointer; color: #F4F1EA;
+    box-shadow: inset 0 0 0 .5px rgba(244,241,234,.14), 0 6px 18px -8px rgba(0,0,0,.35); transition: box-shadow 200ms ease; }
+  .mini-view:is(:hover,.hot) { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent), 0 8px 22px -8px rgba(0,0,0,.4); }   /* no scale: the native picture under it can't follow */
+  .mini-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    background: #23221F; transition: opacity 260ms ease; }
+  .mini-fallback::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(244,241,234,.05) 50%, transparent 70%);
+    animation: sweep 1.8s linear infinite; will-change: transform; }   /* first frame on its way; transform, not background-position, so the GPU moves it without repaints */
+  .mini.live .mini-fallback { opacity: 0; pointer-events: none; }
+  .mini-fallback img { width: 32px; height: 32px; object-fit: contain; }
+  .mini-title { max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px var(--font); color: #B9B4AA; }
+  .mini-tag, .mini-hint { position: absolute; top: 8px; display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; box-sizing: border-box;
+    border-radius: 11px; font: 500 12px var(--font); color: #F4F1EA; background: rgba(26,25,23,.72);
+    box-shadow: inset 0 0 0 .5px rgba(244,241,234,.14); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); }
+  .mini-tag { left: 8px; max-width: calc(100% - 90px); }
+  .mini-tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mini-tag i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #4CC38A; animation: breathe 1.4s ease-in-out infinite; }
+  .mini.done .mini-tag i { width: 8px; height: 4px; border-radius: 0; background: none; animation: none;
+    border-left: 1.5px solid #4CC38A; border-bottom: 1.5px solid #4CC38A; transform: rotate(-45deg) translate(1px,-1px); }
+  .mini-hint { right: 8px; opacity: 0; transform: translateY(-3px); transition: opacity 160ms ease, transform 200ms var(--ease); }
+  .mini-view:is(:hover,.hot) .mini-hint, .mini-view:focus-visible .mini-hint { opacity: 1; transform: none; }
+  .mini-point { position: absolute; width: 22px; height: 22px; margin: -11px; border: 1.5px solid #4CC38A;
+    border-radius: 50%; background: rgba(76,195,138,.18); pointer-events: none; animation: mini-ripple 700ms var(--ease) both; }
+  .mini-point.scroll { width: 40px; height: 14px; margin: -7px -20px; border: 0; border-radius: 7px;
+    background: linear-gradient(transparent, rgba(76,195,138,.45), transparent); animation: mini-scroll 600ms var(--ease) both; }
+  .mini-point.type { width: 2px; height: 16px; margin: -8px -1px; border: 0; border-radius: 1px; background: #4CC38A; animation: mini-caret 800ms var(--ease) both; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes mini-ripple { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(1.7); } }
+  @keyframes mini-scroll { from { opacity: 0; transform: translate(0,0); } 30% { opacity: 1; } to { opacity: 0; transform: translate(var(--dx),var(--dy)); } }
+  @keyframes mini-caret { 0%, 100% { opacity: 0; } 30%, 65% { opacity: .9; } }
+
+  /* ── the answer: plain, readable type. Light Markdown and TeX math (built as DOM nodes, never HTML from the model) ── */
+  .a { margin-top: 14px; font-size: 15px; line-height: 1.55; letter-spacing: -.12px; overflow-wrap: anywhere; cursor: copy; }
+  .a:empty { display: none; }
+  .a :where(p, ul, ol, .h, blockquote) { margin: 0; } .a > :not(.w) + :not(.w) { margin-top: 12px; }
+  .a > .h:not(:first-child) { margin-top: 20px; } .a > .h + :not(.w) { margin-top: 4px; }   /* a section heading sits with the text it heads */
+  .a :is(ul, ol) { padding-left: 20px; } .a li { padding-left: 4px; } .a li + li { margin-top: 4px; } .a li::marker { color: var(--ink-3); }
+  .a .h { font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: -.12px; color: var(--ink); } .a strong { font-weight: 600; color: var(--ink); }
+  .a del { color: var(--ink-2); text-decoration-color: var(--ink-3); }
+  .a blockquote { padding: 1px 0 1px 12px; border-left: 2px solid var(--sage); color: var(--ink-2); }
+  .a pre { margin: 0; padding: 10px 12px; border-radius: 10px; overflow-x: auto; font: 12.5px/1.55 var(--mono); background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line); }
+  .a pre::-webkit-scrollbar { height: 0; }
+  /* a code block's header: its language and a Copy button (added once the answer is done) */
+  .code-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 12px; border-radius: 10px 10px 0 0; background: var(--fill);
+    box-shadow: inset 0 0 0 .5px var(--line); font: 500 12px var(--font); color: var(--ink-2); animation: fade 200ms ease both; }
+  .code-head span { flex: 1; }
+  .a > .code-head + pre:not(.w) { margin-top: 0; border-radius: 0 0 10px 10px; box-shadow: inset 0 0 0 .5px var(--line), inset 0 .5px 0 var(--line); }
+  .code-head button, .acts button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 0; border-radius: 8px; cursor: pointer;
+    font: 500 13px var(--font); letter-spacing: -.05px; color: var(--ink-2); background: none;
+    transition: color 150ms ease, background-color 150ms ease, transform var(--press) var(--ease); }
+  .code-head button:is(:hover,.hot), .acts button:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); }
+  .code-head button:active, .acts button:active { transform: scale(.97); }
+  .code-head button.did, .acts button.did { color: var(--accent-ink); }
+  .code-head svg, .acts svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .acts button span { display: inline-block; animation: fade 160ms ease both; }   /* "Copied" crossfades in */
+  .a .table { overflow-x: auto; border-radius: 10px; box-shadow: inset 0 0 0 .5px var(--line-2); }
+  .a .table::-webkit-scrollbar { height: 0; }
+  .a table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .a :is(th, td) { padding: 7px 12px; text-align: left; vertical-align: top; overflow-wrap: break-word; border-bottom: .5px solid var(--line); }
+  .a th { font-weight: 600; color: var(--ink-2); background: var(--fill); } .a tr:last-child td { border-bottom: 0; }
+  .a hr { border: 0; border-top: .5px solid var(--line-2); }
+  .a code { padding: 1px 5px; border-radius: 5px; font: 13px var(--mono); background: var(--fill-2); }
+  .a pre code { padding: 0; background: none; }
+  /* links: underlined in Clover green, the site's name beside them; opened in the browser (never in the box) */
+  .a a, .agent-card a { --u: color-mix(in oklab, var(--accent) 40%, transparent); color: var(--accent-ink); text-decoration: none; cursor: pointer; padding-bottom: 1px;
+    background: linear-gradient(var(--u), var(--u)) 0 100% / 100% 1px no-repeat; transition: background-size 150ms ease; }
+  .a a:is(:hover,.hot), .agent-card a:is(:hover,.hot) { --u: currentColor; }
+  .a a[data-host]:not([data-bare])::after, .agent-card a[data-host]:not([data-bare])::after { content: attr(data-host); display: inline-block; margin-left: 5px; font-size: 12px; font-weight: 500; color: var(--ink-2); text-decoration: none; }
+  .a a[data-bare], .agent-card a[data-bare] { font-size: 0; background: none; padding: 0; }   /* a bare link reads as ↗ its site */
+  .a a[data-bare]::before, .agent-card a[data-bare]::before { content: "↗ " attr(data-host); font-size: 15px; font-weight: 500; padding-bottom: 1px;
+    background: linear-gradient(var(--u), var(--u)) 0 100% / 100% 1px no-repeat; }
+  .agent-card a[data-bare]::before { font-size: 13px; }
+  .a math { font-family: "STIX Two Math", math; font-size: 1.1em; } .a :is(math, .tex), .turn > .a :is(li, pre, code, th, td) { animation: word .5s var(--ease) both; }
+  .a math[display=block] { margin: 12px 0; padding: 2px 0; overflow-x: auto; overflow-y: hidden; }
+  .a math::-webkit-scrollbar { height: 0; }
+  .tex { font: 13px var(--mono); color: var(--ink); } .tex.block { display: block; margin: 6px 0; text-align: center; }
+  .a.agent-ack { display: flex; align-items: flex-start; gap: 8px; }
+  .agent-ack canvas { width: 22px; height: 22px; margin: 1px 0 0; }
+  .agent-ack span { min-width: 0; flex: 1; }
+  .a .w { display: inline-block; animation: word .42s var(--ease) both; }
+  .a.cancel { color: var(--ink-2); font-size: 13px; }
+  .a.stopped { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; line-height: 18px; }
+  .a:is(.stopped, .agent-ack) > :not(.w) + :not(.w) { margin-top: 0; }   /* the answer spacing rule pushed the label below its dot or orb */
+  .a.stopped i { flex: none; width: 7px; height: 7px; border-radius: 2px; background: var(--ink-3); animation: morph 220ms var(--ease) both; }
+  /* the latest answer's actions: Copy, Read aloud, Follow up. Quiet until the pointer is over the box */
+  .acts { display: flex; gap: 2px; margin: 10px 0 0 -9px; opacity: .72; transition: opacity 200ms ease; }
+  .acts button { animation: rise 240ms var(--ease) both; } .acts button:nth-child(2) { animation-delay: 40ms; } .acts button:nth-child(3) { animation-delay: 80ms; }
+  body:is(:hover,.hot) .acts, .acts:focus-within { opacity: 1; }
+  .turn:has(.rewrite) .acts, body.folded .acts { display: none; }
+
+  /* ── cards: Allow, Retry, Help improve, Paused, an agent's done card. One surface, one shadow, everything else is type ── */
+  .ok { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--surface); cursor: pointer; box-shadow: var(--shadow);
+    animation: grow var(--enter) var(--spring-soft) both; overflow: hidden; max-height: 320px; transform-origin: 50% 0;
+    transition: max-height 220ms var(--ease), opacity var(--exit) ease, transform var(--exit) var(--ease), margin 220ms var(--ease), padding 220ms var(--ease); }
+  .ok.gone { max-height: 0; opacity: 0; transform: scale(.98); margin-top: 0; padding-top: 0; padding-bottom: 0; }
+  .ok b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.12px; line-height: 1.35; }
+  .ok code { display: block; margin-top: 8px; padding: 7px 9px; border-radius: 8px; background: var(--fill); font: 12px/16px var(--mono); color: var(--ink-2); max-height: 16px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: max-height 260ms var(--ease), color 150ms ease; }
+  .ok code.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ok code.full { max-height: 165px; overflow-y: auto; color: var(--ink); }
+  .ok code::-webkit-scrollbar { width: 0; }
+  .ok div { display: flex; gap: 8px; margin-top: 12px; }
+  .ok button, .pk .bar button, .rewrite button { flex: 1; height: 30px; border: 0; border-radius: 9px; font: 500 13px var(--font); color: var(--ink);
+    cursor: pointer; background: var(--fill-2); transition: transform var(--press) var(--ease), background-color 150ms ease, opacity 150ms ease; }
+  .ok button.go, .pk .bar button.go, .rewrite button.go { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; box-shadow: 0 1px 2px rgba(29,27,24,.12); }
+  .ok button:is(:hover,.hot), .pk .bar button:is(:hover,.hot), .rewrite button:not(:disabled):is(:hover,.hot) { background: color-mix(in oklab, var(--ink) 10%, transparent); }
+  .ok button.go:is(:hover,.hot), .pk .bar button.go:is(:hover,.hot), .rewrite button.go:not(:disabled):is(:hover,.hot) { background: color-mix(in oklab, var(--accent-fill) 88%, var(--ink)); }
+  .ok button:active, .pk .bar button:active, .rewrite button:not(:disabled):active { transform: scale(.97); }
+
+  /* "which one?": the AI isn't sure, so it shows its choices. Click one to see it big; click outside it for all of them again */
+  .pk { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow);
+    animation: grow var(--enter) var(--spring-soft) both; overflow: hidden; max-height: 900px; cursor: default; transform-origin: 50% 0;
+    transition: max-height 220ms var(--ease), opacity var(--exit) ease, transform var(--exit) var(--ease), margin 220ms var(--ease), padding 220ms var(--ease); }
+  .pk.gone { max-height: 0; opacity: 0; transform: scale(.98); margin-top: 0; padding-top: 0; padding-bottom: 0; }
+  .pk > b { display: block; margin-bottom: 10px; font-size: 15px; font-weight: 600; letter-spacing: -.12px; }
+  .pk :is(b, .n) > p { margin: 0; }
+  .pk .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .pk .g.list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  /* many choices scroll inside the card, so the question and buttons stay in view on any display; the padding keeps the press unclipped */
+  .pk:not(.open) .g { max-height: clamp(96px, calc(var(--screen-height, 10000px) - 300px), 236px); overflow-y: auto; padding: 3px 5px; margin: -3px -5px; overscroll-behavior: contain; }
+  .pk .g.list .n { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; }
+  .pk .c:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pk .c { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding: 5px 5px 7px; border: 0; border-radius: 10px; text-align: left;
+    font: inherit; color: inherit; cursor: pointer; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line);
+    animation: rise 240ms var(--ease) both; transition: transform var(--press) var(--ease), background-color 150ms ease, box-shadow 150ms ease; }
+  .pk .g.list .c { padding: 8px 10px; background: none; box-shadow: none; }
+  .pk .c:is(:hover,.hot) { background: var(--fill-2); box-shadow: inset 0 0 0 .5px var(--line-2); } .pk .c:active { transform: scale(.97); }
+  .pk .th { display: grid; place-items: center; aspect-ratio: 4 / 3; margin-bottom: 3px; border-radius: 7px; overflow: hidden; background: var(--fill-2);
+    font-size: 11px; font-weight: 600; letter-spacing: .3px; color: var(--ink-2); }
+  .pk .th img { width: 100%; height: 100%; object-fit: contain; }
+  .pk .p { display: none; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; } .pk.open .c.on .p:not(:empty) { display: block; }
+  .pk .n, .pk .s { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pk .n { font-size: 13px; color: var(--ink); } .pk .s { font-size: 12px; color: var(--ink-2); } .pk .s:empty { display: none; }
+  .pk.open .c:not(.on), .pk.open .other { display: none; }
+  .pk .other { display: block; width: 100%; box-sizing: border-box; height: 32px; margin: 8px 0 0; padding: 0 11px; border: 0; border-radius: 9px; outline: none;
+    background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line); color: var(--ink); font: 13px var(--font); transition: box-shadow 150ms ease, background-color 150ms ease; }
+  .pk .other::placeholder { color: var(--ink-2); }
+  .pk .other:focus { background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent), var(--ring); }
+  .pk.open .c.on { grid-column: 1 / -1; transform: none; background: var(--fill); animation: grow 280ms var(--spring-soft) both; }
+  .pk.open .c.on .th { aspect-ratio: auto; height: 200px; }
+  .pk.open .c.on .n { font-size: 15px; } .pk.open .c.on .n, .pk.open .c.on .s { white-space: normal; overflow-wrap: anywhere; }
+  .pk .bar { display: flex; gap: 8px; margin-top: 10px; }
+  .pk:not(.open) .bar :is(.back, .go), .pk.open .bar .none { display: none; }
+
+  .a.draft { white-space: pre-wrap; }
+  .rewrite { display: flex; gap: 8px; margin-top: 14px; animation: rise var(--enter) var(--ease) both; }
+  .rewrite button:disabled { opacity: .45; cursor: default; } .turn:has(.rewrite) .redo { display: none; }   /* the bar has its own Try again */
+  .rewrite-note { color: var(--ink-2); font-size: 13px; margin-top: 10px; animation: rise 220ms var(--ease) both; }
+  .rewrite button.del, .rewrite button.del:not(:disabled):is(:hover,.hot) { background: var(--danger); color: var(--on-danger); }
+  .sel { font-size: 13px; color: var(--ink-2); margin-bottom: 10px; padding-left: 9px; border-left: 2px solid var(--sage); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* safe mode off: a small warm tag says so; clicking it turns safe mode back on */
+  #mode { flex: none; display: none; align-items: center; gap: 6px; height: 22px; padding: 0 9px;
+    box-sizing: border-box; border-radius: 11px; font-size: 12px; font-weight: 500; line-height: 1; color: var(--warn-ink); cursor: pointer;
+    background: var(--sun-soft); transition: transform var(--press) var(--ease), background-color 150ms ease; }
+  #mode::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--sun); }
+  #mode.on { display: flex; animation: rise 220ms var(--ease) both; } #mode:is(:hover,.hot) { background: color-mix(in oklab, var(--sun) 30%, transparent); }
+  #mode:active { transform: scale(.97); }
+  :root[data-theme="dark"] #mode:is(:hover,.hot) { background: var(--sun-soft); box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--sun) 50%, transparent); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #mode:is(:hover,.hot) { background: var(--sun-soft); box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--sun) 50%, transparent); } }
+  #mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* tip: once in a while, one quiet line under the answer */
+  .tip { display: flex; align-items: baseline; gap: 8px; width: fit-content; max-width: 100%; margin-top: 12px; padding: 7px 12px; box-sizing: border-box;
+    border-radius: 10px; font-size: 13px; line-height: 1.4; color: var(--ink); background: var(--fill);
+    animation: rise 300ms var(--ease) 300ms both; transition: opacity var(--exit) ease, transform var(--exit) var(--ease); }
+  .tip::before { content: attr(data-k); flex: none; font-weight: 600; color: var(--accent-ink); }
+  .tip.learned { background: var(--sun-soft); } .tip.learned::before { color: var(--warn-ink); }
+  .tip .off, .ok .details { flex: none; margin-left: auto; padding: 0; border: 0; background: none; font: 500 12px var(--font); color: var(--ink-2); cursor: pointer; transition: color 150ms ease; }
+  .tip .off:is(:hover,.hot), .ok .details:is(:hover,.hot) { color: var(--ink); }
+  .ok.offer { cursor: default; }   /* a question, not a command: nothing to unfold */
+  .ok.offer p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+  .ok.offer .details { display: block; margin: 10px auto 0; height: auto; flex: none; border-radius: 0; background: none; box-shadow: none; }
+  /* the GitHub line: Clover's one cute detail, a petal-pink note with a little sun star */
+  .tip.cheer { cursor: pointer; background: var(--petal-soft); } .tip.cheer::before { color: var(--star); }
+  .tip.cheer .support { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 4px; }
+  .tip.cheer:is(:hover,.hot) { background: color-mix(in oklab, var(--petal) 36%, transparent); }
+  .tip.cheer .support:focus-visible { outline: 2px solid var(--petal); outline-offset: 3px; }
+  .tip.gone { opacity: 0; transform: translateY(-3px); }
+
+  /* memory receipt: one quiet row under an answer that remembered or forgot something. Click: it opens in place; click an item: Settings → Memory there */
+  .mem { margin-top: 12px; animation: rise 240ms var(--ease) 120ms both; }
+  .mem-h { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0; border: 0; cursor: pointer;
+    font: 500 13px var(--font); color: var(--ink-2); background: none; transition: color 150ms ease; }
+  .mem-h:is(:hover,.hot), .mem.open .mem-h { color: var(--ink); }
+  .mem-h .ic { width: 16px; height: 16px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); }
+  .mem.off .mem-h .ic { background: var(--fill-2); }
+  .mem svg { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .mem-h .ic svg { width: 9px; height: 9px; stroke: var(--accent-ink); } .mem.off .mem-h .ic svg { stroke: var(--ink-2); }
+  .mem.off .mem-h b { text-decoration: line-through; text-decoration-color: var(--ink-3); }
+  .mem-h b { font-weight: 500; } .mem-h .cat { color: var(--ink-2); }
+  .mem-h .chev { width: 8px; height: 8px; stroke: currentColor; opacity: .7; transition: transform 260ms var(--spring-soft); }
+  .mem.open .mem-h .chev { transform: rotate(90deg); }
+  .mem-b { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 280ms var(--ease), opacity 200ms var(--ease); }
+  .mem.open .mem-b { grid-template-rows: 1fr; opacity: 1; }
+  .mem-b > div { min-height: 0; overflow: hidden; }
+  .mem-card { margin-top: 6px; padding: 4px; border-radius: 12px; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line); }
+  .mem-c { padding: 6px 9px 2px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+  .mem-i { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 9px; border: 0; border-radius: 8px; text-align: left; cursor: pointer;
+    font: 13px/1.4 var(--font); color: var(--ink); background: none; opacity: 0; transform: translateY(-3px);
+    transition: background-color 150ms ease, opacity 200ms var(--ease), transform 260ms var(--ease); }
+  .mem.open .mem-i { opacity: 1; transform: none; transition-delay: 0s, calc(50ms + var(--i) * 30ms), calc(50ms + var(--i) * 30ms); }
+  .mem-i:is(:hover,.hot) { background: var(--fill-2); }
+  .mem-i svg { width: 9px; height: 9px; flex: none; stroke: var(--accent-ink); transform: translateY(1px); }
+  .mem-i.del svg { stroke: var(--ink-2); } .mem-i.del span { color: var(--ink-2); text-decoration: line-through; }
+  .mem-i span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .mem-i em { flex: none; font: 500 12px var(--font); font-style: normal; color: var(--ink-2); opacity: 0; transition: opacity 150ms ease; }
+  .mem-i:is(:hover,.hot) em, .mem-i:focus-visible em { opacity: 1; }
+
+  /* ── the typing row: grows in on hover (or the shortcut, in typing mode); the mic goes back to voice ── */
+  #comp { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 0; height: 0; opacity: 0; overflow: hidden; flex: none; transition: height 220ms var(--ease), margin 220ms var(--ease), padding 220ms var(--ease), opacity 160ms ease; }
+  #comp.open { height: 36px; margin: 10px -4px 0; padding: 4px; opacity: 1; }   /* 4px of room inside the clip: round corners, rings and the press aren't cut flat */
+  #model, #models button { flex: none; height: 34px; max-width: 132px; padding: 0 12px; border: 0; border-radius: 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font: 500 13px var(--font); color: var(--ink-2); background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line);
+    transition: color 150ms ease, background-color 150ms ease, opacity 200ms var(--ease), transform 280ms var(--ease); }
+  #model:is(:hover,.hot), #models button:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); }
+  #model:active { transform: scale(.97); }
+  /* the model row: the choices fan out of the chip while the field and mic fade back; a click mid-way just reverses */
+  #models { position: absolute; inset: 1px 0; display: flex; justify-content: flex-end; gap: 6px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+  #models button { opacity: 0; transform: translateX(var(--dx, 0px)) scale(.92); transition-duration: 150ms, 150ms, 110ms, 220ms; }   /* folding back: labels fade before they overlap */
+  #models button.on { color: var(--on-accent); background: var(--accent-fill); box-shadow: none; }
+  #comp.pick #models { pointer-events: auto; }
+  #comp.pick #models button { opacity: 1; transform: none; transition-duration: 150ms, 150ms, 200ms, 280ms; transition-delay: 0s, 0s, calc(var(--i) * 30ms), calc(var(--i) * 30ms); }
+  #ask { transform-origin: left center; } #comp.pick #ask { opacity: 0; transform: scale(.98); pointer-events: none; }
+  #comp.pick #model, #comp.pick #point, #comp.pick #mic { opacity: 0; transform: scale(.9); pointer-events: none; }
+  #ask { flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 12px; border: 0; outline: 0; border-radius: 10px;
+    font: 15px var(--font); letter-spacing: -.12px; color: var(--ink); caret-color: var(--accent); -webkit-user-select: text; cursor: text;
+    background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line-2), 0 1px 2px rgba(29,27,24,.04); transition: box-shadow 150ms ease, opacity 200ms var(--ease), transform 280ms var(--ease); }
+  #ask::placeholder { color: var(--ink-2); }
+  #ask:focus { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 70%, transparent), var(--ring); }
+  #point, #mic { flex: none; width: 34px; height: 34px; border-radius: 10px; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; color: var(--ink-2);
+    background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line); transition: transform var(--press) var(--ease), background-color 150ms ease, color 150ms ease, opacity 200ms var(--ease); }
+  #point:is(:hover,.hot), #mic:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); }
+  #point:active, #mic:active { transform: scale(.94); }
+  #point svg, #mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #point.active, #point.marked { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
+  /* Point at your screen: one row over the typing box. on: the hint; marked: the crop's chip; coach: the one-time intro */
+  #pointbar { display: none; align-items: center; gap: 8px; min-height: 28px; margin-top: 12px; font: 13px/1.4 var(--font); color: var(--ink-2); }
+  #pointbar[data-s] { display: flex; animation: rise 240ms var(--ease) both; }
+  #pointbar .hint { flex: 1; min-width: 0; line-height: 1.4; } #pointbar .hint b { color: var(--ink); font-weight: 600; }
+  #pointbar .hint svg, #pointbar .chip i svg { width: 13px; height: 13px; margin: 0 1px -2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #pointbar .keys { margin: 0 0 0 auto; }
+  #pointbar .chip { display: none; align-items: center; gap: 7px; height: 30px; padding: 0 3px; border-radius: 9px; color: var(--ink);
+    background: var(--surface); box-shadow: var(--shadow-sm); animation: grow 240ms var(--spring-soft) both; }
+  #pointbar .chip img, #pointbar .chip i { flex: none; width: 36px; height: 24px; border-radius: 6px; object-fit: cover; display: grid; place-items: center; background: var(--fill-2); }
+  #pointbar .chip img[hidden], #pointbar .chip img:not([hidden]) + i { display: none; }
+  #pointbar .rm { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; display: grid; place-items: center; background: none; color: var(--ink-2); cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, transform var(--press) var(--ease); }
+  #pointbar .rm:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); } #pointbar .rm:active { transform: scale(.94); }
+  #pointbar .rm svg { width: 9px; height: 9px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  #pointbar.has .chip { display: inline-flex; } #pointbar.has .hint { display: none; }
+  #pointbar:not([data-s=coach]) .gotit { display: none; }
+  #pointbar[data-s=coach] + #comp #point { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+  /* resize: drag the bottom-right corner */
+  #grip { position: absolute; right: 4px; bottom: 4px; width: 12px; height: 12px; opacity: 0; transition: opacity 200ms ease; cursor: nwse-resize; }
+  .e { position: fixed; z-index: 3; }
+  #eL, #eR { top: 0; bottom: 0; width: 6px; cursor: ew-resize; } #eL { left: 0; } #eR { right: 0; }
+  #eT, #eB { left: 0; right: 0; height: 6px; cursor: ns-resize; } #eT { top: 0; } #eB { bottom: 0; }
+  #cTL, #cTR, #cBL, #cBR { width: 14px; height: 14px; z-index: 4; }
+  #cTL { top: 0; left: 0; cursor: nwse-resize; } #cBR { bottom: 0; right: 0; cursor: nwse-resize; }
+  #cTR { top: 0; right: 0; cursor: nesw-resize; } #cBL { bottom: 0; left: 0; cursor: nesw-resize; }
+  body:is(:hover,.hot) #grip { opacity: .4; }
+  #grip svg { width: 12px; height: 12px; stroke: var(--ink-2); stroke-width: 1.2; stroke-linecap: round; }
+
+  /* ── the timer row: how long Clover worked, in tabular figures; hands-free sits beside it ── */
+  .elapsed { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; color: var(--ink-2); font-size: 12px; line-height: 18px; animation: rise 220ms var(--ease) both; }
+  .elapsed b { color: var(--ink-2); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+  .elapsed .redo { margin-left: auto; height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: none; font: 500 12px var(--font); color: var(--ink-2); cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, transform var(--press) var(--ease); }
+  .elapsed .redo:is(:hover,.hot) { color: var(--ink); background: var(--fill-2); } .elapsed .redo:active { transform: scale(.97); }
+  /* hands-free: a small pill with a breathing clover, and how to end it */
+  .elapsed .hf { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; height: 24px; padding: 0 10px 0 6px; border-radius: 12px; box-sizing: border-box;
+    background: var(--accent-soft); color: var(--ink); font: 500 12px var(--font); animation: grow 280ms var(--spring-soft) both; }
+  .hf .hf-clover { width: 14px; height: 14px; flex: none; animation: leafbreath 2.4s ease-in-out infinite; }
+  .hf .hf-clover path { fill: var(--accent); } .hf .hf-clover circle { fill: var(--sage); }
+  .hf .hf-l { color: var(--ink-2); font-weight: 400; } .hf .hf-l i { font-style: normal; animation: hfdot 1.5s infinite both; }
+  .hf .hf-l i:nth-child(2) { animation-delay: .2s; } .hf .hf-l i:nth-child(3) { animation-delay: .4s; }
+  .hf-hint { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: 12px; }
+  .elapsed .hf ~ .hf-hint { animation: rise 260ms var(--ease) 160ms both; }
+
+  /* ── agents: a quiet badge in the header, count + live dot; it opens the Agent view ── */
+  #agents-pill { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 8px; border: 0; border-radius: 11px;
+    background: var(--fill); box-shadow: inset 0 0 0 .5px var(--line); color: var(--ink-2); font: 500 12px var(--font); box-sizing: border-box;
+    font-variant-numeric: tabular-nums; cursor: pointer; overflow: hidden; animation: grow 240ms var(--spring-soft) both;
+    transition: background-color 150ms ease, color 150ms ease, transform var(--press) var(--ease); }
+  #agents-pill span { white-space: nowrap; }   /* "1 agent" stays on one line; #status beside it gives up the room */
+  #agents-pill[hidden] { display: none; } #agents-pill:is(:hover,.hot) { background: var(--fill-2); color: var(--ink); } #agents-pill:active { transform: scale(.97); }
+  #agents-pill i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: breathe 1.8s ease-in-out infinite; }
+  #agents-pill.attention i { background: var(--sun); }
+  /* keycap actions (Raycast-style): label + the key that does it; one green main action */
+  .keys, .ok .keys { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 14px; }
+  .ok .keys button, .keys button { flex: none; height: 30px; padding: 0 6px 0 11px; border-radius: 9px; display: inline-flex; align-items: center; gap: 7px;
+    background: transparent; box-shadow: none; color: var(--ink-2); font: 500 13px var(--font); }
+  .ok .keys button:is(:hover,.hot), .keys button:is(:hover,.hot) { background: var(--fill-2); color: var(--ink); }
+  .ok .keys button.go, .keys button.go { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; padding-right: 5px; }
+  .ok .keys button.go:is(:hover,.hot), .keys button.go:is(:hover,.hot) { background: color-mix(in oklab, var(--accent-fill) 88%, var(--ink)); color: var(--on-accent); }
+  .ok .keys button:active, .keys button:active { transform: scale(.97); } .keys button:disabled { opacity: .6; cursor: default; }
+  .keys button:not(:has(kbd)) { padding: 0 11px; }
+  kbd { min-width: 20px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 5px; display: inline-grid; place-items: center; font: 500 11px var(--font);
+    color: var(--ink-2); background: var(--fill-2); box-shadow: inset 0 -.5px 0 var(--line-2); }
+  .go kbd { color: var(--on-accent); background: var(--go-kbd); box-shadow: none; }
+  .agent-card .usage { color: var(--ink-2); font-size: 12px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .agent-card .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-2); }
+  .agent-card .eyebrow i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: breathe 1.8s ease-in-out infinite; }
+  .agent-card.done .eyebrow i { animation: none; }
+  .agent-card .made { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; margin-top: 12px; }
+  .agent-card .made button { flex: none; display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-width: 0; width: 100%; height: auto; padding: 7px 9px 7px 7px; border-radius: 10px; text-align: left;
+    background: var(--fill); font-weight: 400; } .agent-card .made button:is(:hover,.hot) { background: var(--fill-2); } .agent-card .made button:is(:hover,.hot) small { color: var(--ink); }
+  .agent-card .made i { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .agent-card .made button:first-child i { background: var(--accent-soft); box-shadow: none; }
+  .agent-card .made svg { width: 14px; height: 14px; fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .agent-card .made button:first-child svg { stroke: var(--accent-ink); }
+  .agent-card .made span { min-width: 0; flex: 1; } .agent-card .made b, .agent-card .made small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agent-card .made b { font-size: 13px; font-weight: 600; } .agent-card .made small { margin-top: 1px; font-size: 12px; color: var(--ink-2); }
+  .agent-card .made .out { width: 12px; height: 12px; flex: none; stroke: var(--ink-3); } .agent-card .made button:is(:hover,.hot) .out { stroke: var(--ink); }
+  /* the agent's answer leads the done card, read like any answer; long ones scroll inside so its actions stay in view */
+  .agent-card { max-height: 900px; }   /* not none: a card folding away (.gone) can only animate from a length */
+  .agent-card .a { display: block; margin-top: 8px; max-height: min(260px, calc(var(--screen-height, 10000px) - 300px)); overflow-y: auto; font-size: 13px; line-height: 1.55; cursor: default; }
+  .agent-card .a::-webkit-scrollbar { width: 0; } .agent-card .a.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+  .agent-card .a :is(div, p) { display: block; margin-top: 0; font-size: inherit; line-height: inherit; color: inherit; }
+  .agent-card .a code { display: inline; max-height: none; margin: 0; padding: 1px 5px; white-space: normal; font: 12px var(--mono); color: inherit; }
+  .agent-card .a .code-head { display: flex; margin-top: 8px; } .agent-card .a pre code { white-space: pre; padding: 0; }
+  /* swipe-down hint on a card that can be put away with two fingers */
+  .agent-card::before { content: ""; position: absolute; left: 50%; top: 5px; width: 28px; height: 3px; margin-left: -14px; border-radius: 2px; background: var(--line-2); opacity: 0; transition: opacity 200ms ease; }
+  .agent-card { position: relative; } .agent-card:is(:hover,.hot)::before { opacity: 1; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  @keyframes boxin { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
+  @keyframes grow { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes bubble { from { opacity: 0; transform: translateY(4px) scale(.96); } }
+  @keyframes stepin { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes statusin { from { opacity: 0; transform: translateY(2px); } }
+  @keyframes word { from { opacity: 0; filter: blur(2px); transform: translateY(2px); } to { opacity: 1; filter: none; transform: none; } }
+  @keyframes lw { from { opacity: 0; filter: blur(2px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes morph { from { opacity: 0; transform: scale(.8); } }
+  @keyframes tick { from { clip-path: inset(0 100% 0 0); } }
+  @keyframes breathe { 50% { opacity: .4; } }
+  @keyframes leafbreath { 50% { transform: scale(.9) rotate(8deg); } }
+  @keyframes hfdot { 0% { opacity: 0; } 25%, 60% { opacity: 1; } 85%, 100% { opacity: 0; } }   /* dots fade in one by one, then out */
+  @keyframes sheen { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    #status.live span { background: none; color: var(--ink-2); }
+    /* fewer and gentler, not none: things still cross-fade in, nothing slides or bounces */
+    #card:not(.again), .turn, .q, .ok, .pk, .tip, .mem, .rewrite, .elapsed, .acts button, #pointbar[data-s] { animation: fade 160ms ease both !important; }
+    .ok, .pk, .tip { transition: opacity 160ms ease !important; } .ok.gone, .pk.gone, .tip.gone { transform: none; }
+    body.dictate #orb { animation: fade .2s both !important; } body.dictate :is(#check, .dn) { animation: fade .2s both !important; }   /* the pill's states cross-fade */
+    .mini { transform: none !important; transition: opacity .2s !important; }
+    .mini-point { animation: none !important; transition: opacity .2s !important; }
+    .hf .hf-clover { animation: none !important; }
+    #card.springing, #card.flying, .springing, .flying { transition: opacity .15s linear !important; }   /* no fling: it simply goes, or simply comes back */
+  }
+</style></head>
+<body>
+<div id="card">
+  <div id="head"><canvas id="orb"></canvas><div id="status"></div><button id="agents-pill" hidden><i></i><span></span></button><div id="mode" role="button" tabindex="0" title="Safe mode is off. Click to turn it on.">Full access</div><button id="fold" title="Minimize answer" aria-label="Minimize answer" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button><div id="x"><svg viewBox="0 0 10 10"><path d="M1 1L9 9M9 1L1 9"/></svg></div></div>
+  <span id="dictwave" role="img" aria-label="Listening"></span>
+  <div id="thread"></div>
+  <svg id="lock" viewBox="0 0 10 13" role="img" aria-label="Locked. Press the shortcut to finish."><path d="M2.5 6V4a2.5 2.5 0 0 1 5 0v2"/><rect x="0" y="5.5" width="10" height="7.5" rx="2"/></svg>
+  <i id="check"></i><div class="dn" id="dn" role="status"></div>
+  <div id="pointbar" role="group" aria-label="Point at your screen"><span class="chip"><img alt="What you marked" hidden><i></i><span>Marked</span><button class="rm" title="Remove mark" aria-label="Remove mark"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2L2 8"/></svg></button></span>
+    <span class="hint" aria-live="polite"></span><span class="keys"><button class="go gotit">Got it</button></span></div>
+  <div id="comp" inert><input id="ask" placeholder="Ask Clover…" autocomplete="off" spellcheck="false" aria-label="Ask Clover">
+    <div id="models" role="menu" aria-label="Model"></div><button id="model" title="Model" aria-label="Model" hidden></button>
+    <button id="point" title="Point at your screen" aria-label="Point at your screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 8l11 4.5-4.6 1.9L13.5 19z"/><path d="M5.1 11.9A5.5 5.5 0 0 1 12.9 4.1"/></svg></button>
+    <button id="mic" title="Talk instead" aria-label="Talk instead"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button></div>
+</div>
+<div class="e" id="eL"></div><div class="e" id="eR"></div><div class="e" id="eT"></div><div class="e" id="eB"></div>
+<div class="e" id="cTL"></div><div class="e" id="cTR"></div><div class="e" id="cBL"></div><div class="e" id="cBR"></div>
+<div id="grip"><svg viewBox="0 0 12 12"><path d="M11 4L4 11M11 8L8 11"/></svg></div>
+<script type="text/plain" id="orbsrc">/*ORBS*/</script>
+<script type="module">
+  // Clover's orb engine (orbs.js): M = frames by look, p = paint a frame, r = the preset for a state (its short export names)
+  const E = await import(URL.createObjectURL(new Blob([document.getElementById('orbsrc').textContent], { type: 'text/javascript' })));
+  const $ = id => document.getElementById(id);
+  const cv = $('orb'), ctx = cv.getContext('2d'), S = 64, dpr = 2;
+  cv.width = cv.height = S * dpr;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  reduced.addEventListener('change',()=>{if(reduced.matches)document.querySelectorAll('.step').forEach(e=>e.getAnimations().forEach(a=>a.cancel()));});
+  let visible = true;
+  let preset = E.r('breathing', S), state = 'breathing', boost = 1, t = 0, prev = performance.now(), heard = 0, voice = 0, settleOrb = 0;
+  // The voice, on springs. Each leaf and each bar of the dictation wave follows the level with its own response, so they move together
+  // but never in lockstep; a spring keeps its velocity, so a new level mid-motion just bends the curve (no restarts, no jitter).
+  // response: seconds to (mostly) arrive; zeta: damping ratio (.6–.7 a little alive, 1 no overshoot).
+  const springTo = (s, goal, dt, zeta) => { const w = 2 * Math.PI / s.r; for (let left = dt; left > 1e-6; left -= .008) { const h = Math.min(.008, left); s.v += (w * w * (goal - s.x) - 2 * zeta * w * s.v) * h; s.x += s.v * h; } };
+  const leafSprings = [.13, .17, .15, .19].map(r => ({ x: 0, v: 0, r }));
+  const barSprings = Array.from({ length: 9 }, (_, i) => ({ x: 0, v: 0, r: .1 + .012 * Math.abs(i - 4), shown: -1 }));
+  const ENVELOPE = [.36, .54, .72, .88, 1, .88, .72, .54, .36];   // the wave rises from the middle out
+  let waveOn = false;
+  const waveFrame = (dt, now) => {   // transform only: nine scaleY writes, and only when a bar actually moved
+    const s = now / 1000, kids = $('dictwave').children;
+    barSprings.forEach((b, i) => {
+      const idle = .06 * (.5 + .5 * Math.sin(s * 2.2 - i * .6));   // silence: a slow, low ripple, so it still reads as listening
+      const voiced = heard * ENVELOPE[i] * (.7 + .3 * Math.sin(s * (6.5 + i * .8) + i * 1.3));
+      if (reduced.matches) { b.x = heard * ENVELOPE[i]; b.v = 0; } else springTo(b, Math.max(idle, voiced), dt, .7);
+      const y = .17 + .83 * Math.max(0, Math.min(1, b.x));
+      if (kids[i] && Math.abs(y - b.shown) > .002) { b.shown = y; kids[i].style.transform = `scaleY(${y.toFixed(3)})`; }
+    });
+  };
+  const setState = s => {   // done glows for a moment, then the clover rests; leaving listening lets the leaves settle
+    clearTimeout(settleOrb); if (s === 'done') settleOrb = setTimeout(() => setState('breathing'), 2600);
+    if (s !== 'listening') heard = 0;
+    if (s !== state) { state = s; preset = E.r(s, S); }
+  };
+  const lightQ = matchMedia('(prefers-color-scheme: light)'), darkGlass = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : !lightQ.matches;
+  (function frame(now) {
+    if (visible) {
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      t += dt * preset.speed * boost * (reduced.matches ? 0 : 1);
+      leafSprings.forEach((s, k) => { if (reduced.matches) { s.x = heard; s.v = 0; } else springTo(s, heard * (.8 + .2 * Math.sin(t * 5.3 + k * 2.1)), dt, .62); });   // the leaves answer the voice
+      voice = leafSprings.reduce((sum, s) => sum + Math.max(0, s.x), 0) / 4;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, S, S);
+      E.p(ctx, E.M[preset.mode](S, t, voice > 0.004 ? { ...preset.opts, level: voice, levels: leafSprings.map(s => s.x) } : preset.opts), darkGlass(), null);
+      const hearingWave = document.body.classList.contains('dictate') && document.body.classList.contains('hearing');
+      if (hearingWave && !waveOn) barSprings.forEach(b => { b.x = b.v = 0; b.shown = -1; });   // a new dictation's wave starts flat
+      if (hearingWave) waveFrame(dt, now);
+      waveOn = hearingWave;
+    }
+    prev = now;
+    setTimeout(() => requestAnimationFrame(frame), visible && !reduced.matches ? 0 : 250);
+  })(prev);
+
+  const turn = () => $('thread').lastElementChild;
+  const part = c => turn()?.querySelector('.' + c);
+  const pill = (state, s = '', ok = false) => {   // the dictation pill: listening (''), finishing, done or said; its line shows only when said
+    document.body.classList.remove('finishing', 'done', 'said'); if (state) document.body.classList.add(state);
+    const n = $('dn'); n.className = ok ? 'dn tick' : 'dn'; n.textContent = s; fit(false); return n;
+  };
+  const dictateMode = on => {
+    foldBox(false);
+    document.body.classList.toggle('dictate', !!on); document.body.classList.remove('locked', 'hearing'); $('thread').querySelectorAll('.turn.dict').forEach(e => e.remove());
+    for (const b of $('dictwave').children) b.style.height = b.style.transform = ''; pill('');
+  };
+  for (let i = 0; i < 9; i++) $('dictwave').append(document.createElement('i'));
+  const post = m => webkit.messageHandlers.c.postMessage(m);
+  let atBottom = true;   // the user scrolled up to read: new steps must not yank them back down
+  // only the user's own wheel/trackpad decides (our scrolls and growing steps must not): up = stay put, back to the bottom = follow again
+  $('thread').addEventListener('wheel', e => { if (e.deltaY < 0) atBottom = false; else setTimeout(() => { const t = $('thread'); atBottom = t.scrollHeight - t.scrollTop - t.clientHeight < 90; }, 0); }, { passive: true });
+  let defaultEnabled=false,defaultComposing=false;
+  function defaultButton(){if(!visible||folded||defaultComposing||$('ask').value.trim()||document.hasFocus()&&document.querySelector('button:focus,select:focus,input:focus:not(#ask),textarea:focus,[contenteditable=true]:focus')||$('thread').querySelector('.pk:not(.gone),.ok:not(.agent-card):not(.gone)'))return null;return $('thread').querySelector('.agent-card .go:not(:disabled)');}
+  let folded = false, foldedScroll = 0;
+  const foldBox = on => {
+    if (folded === on) return;
+    if (on) foldedScroll = $('thread').scrollTop;
+    folded = on; document.body.classList.toggle('folded', on);
+    $('fold').title = on ? 'Expand answer' : 'Minimize answer';
+    $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !on);
+    $('thread').inert = on; $('comp').inert = on || !$('comp').classList.contains('open');
+    if (on) $('ask').blur();
+    fit(false);
+    if (!on) $('thread').scrollTop = foldedScroll;
+  };
+  $('fold').onclick = () => foldBox(!folded);
+  // The box's height, on a critically damped spring: the panel takes each posted height at once, so the page posts a few in a row and
+  // the box grows and folds smoothly instead of jumping. The pill (native animates it), a drag-resize, a hidden box, Reduce Motion and
+  // the first size of a new box go straight through.
+  let boxH = 0, boxV = 0, boxGoal = 0, boxFrame = 0, boxAt = 0;
+  const boxStep = now => {
+    const dt = Math.min(.034, (now - boxAt) / 1000); boxAt = now;
+    springTo(Object.assign(boxStep.s, { x: boxH, v: boxV }), boxGoal, dt, 1); boxH = boxStep.s.x; boxV = boxStep.s.v;
+    const settled = Math.abs(boxGoal - boxH) < .5 && Math.abs(boxV) < 8;
+    if (settled) { boxH = boxGoal; boxV = 0; boxFrame = 0; } else boxFrame = requestAnimationFrame(boxStep);
+    webkit.messageHandlers.h.postMessage(Math.round(boxH));
+  };
+  boxStep.s = { x: 0, v: 0, r: .3 };
+  const sizeBox = size => {
+    if (Array.isArray(size) || !boxH || !visible || reduced.matches || $('card').classList.contains('held')) {
+      cancelAnimationFrame(boxFrame); boxFrame = 0; boxV = 0; boxH = boxGoal = Array.isArray(size) ? 0 : size;
+      return webkit.messageHandlers.h.postMessage(size);
+    }
+    if (size === boxGoal) return;
+    boxGoal = size; if (!boxFrame) { boxAt = performance.now(); boxFrame = requestAnimationFrame(boxStep); }
+  };
+  const fit = (follow = true) => {
+    const card = $('card'); sizeBox(document.body.classList.contains('dictate') ? [card.offsetWidth, card.offsetHeight] : card.offsetHeight);   // the dictation pill sizes its width too
+    if (!folded && follow && atBottom) $('thread').scrollTop = $('thread').scrollHeight;
+    miniRect();
+    const enabled=!!defaultButton();if(enabled!==defaultEnabled){defaultEnabled=enabled;post({agentDefault:enabled});}
+    post({ comp: !folded && $('comp').classList.contains('open') ? $('card').offsetHeight - $('comp').offsetTop + 4 : 0 });   // where clicks type, not drag
+  };
+  // Typing box. listening: the mic is on (clicking in drops it). Enter always sends; the app ignores it while an answer runs,
+  // and the text stays in the box until the app takes it (ui.listen), so nothing typed is lost.
+  let listening = false, hover = false, working = false, hot = [];
+  let compFrame = 0;
+  const comp = (on, focus) => {
+    if (folded) { if (on && focus) foldBox(false); else return; }
+    $('comp').inert = !on;
+    if ($('comp').classList.contains('open') !== on) {
+      $('comp').classList.toggle('open', on); fit();
+      cancelAnimationFrame(compFrame);
+      const end = performance.now() + 250;
+      const resize = () => { fit(false); if (performance.now() < end) compFrame = requestAnimationFrame(resize); };
+      compFrame = requestAnimationFrame(resize);
+    }
+    if (on && focus) $('ask').focus(); else if (!on) $('ask').blur();
+    if (on) coachShow(); else if (bar.dataset.s === 'coach') { delete bar.dataset.s; fit(); }
+  };
+  // Clicking in or typing (not the cursor landing there from the shortcut): typing wins, so the mic stops and what was heard goes
+  const drop = () => {
+    if (listening) { listening = false; document.body.classList.remove('hearing'); turn()?.remove(); setState('breathing'); status(''); boost = 1; $('orb').style.transform = ''; fit(); }
+    post({ type: 1 });
+  };
+  $('ask').onmousedown = drop; $('ask').oninput = () => { drop(); if (miniEnd) { post({miniClear:true});miniClear(); follow(440); } fit(false); };   // typing the next ask: the finished view goes
+  $('ask').onblur = () => { if (!hover && !$('ask').value) comp(false); };
+  const editor = e => e?.matches?.('input,textarea,[contenteditable=true]');
+  document.addEventListener('focusin', e => { fit(false); post({ focus: !!editor(e.target) }); });
+  document.addEventListener('focusout', e => { fit(false); if (editor(e.target) && !editor(e.relatedTarget)) post({ focus: false }); });
+  window.addEventListener('focus',()=>fit(false));window.addEventListener('blur',()=>fit(false));
+  document.addEventListener('compositionstart',()=>{defaultComposing=true;fit(false);});document.addEventListener('compositionend',()=>{defaultComposing=false;fit(false);});
+  $('ask').onkeydown = e => {
+    if (!e.isComposing && !e.target.value && e.key === 'ArrowDown') { const c = $('thread').querySelector('.pk:not(.gone) .c'); if (c) { e.preventDefault(); c.focus(); } }   // into a choices card
+    if (!e.isComposing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.value && /^[1-9]$/.test(e.key)) {
+      const c = $('thread').querySelectorAll('.pk:not(.gone) .c')[+e.key - 1]; if (c) { e.preventDefault(); (c.choose || (() => c.click()))(); return; }
+    }
+    if (!e.isComposing && !listening && !working && !e.target.value && e.key === 'ArrowUp') {
+      const q = part('q'); if (q && !q.classList.contains('empty')) { e.preventDefault(); e.target.value = q.textContent; }
+    }
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if(working&&!$('thread').querySelector('.pk:not(.gone),.ok.retry:not(.gone)')){e.preventDefault();status('Finish or stop the current answer first');return;}
+    const t = $('ask').value.trim();
+    if (t && !window.ui.respond(t)) post({ send: t });
+  };
+  // the model row: one click picks. Each choice starts where the chip is (--dx) and fans out; the label changes while the chip is faded out
+  let pickTimer = 0;
+  const spread = () => [...$('models').children].forEach((b, i) => { b.style.setProperty('--i', i); b.style.setProperty('--dx', $('model').offsetLeft - b.offsetLeft + 'px'); });
+  const pickRow = on => {
+    clearTimeout(pickTimer);
+    if (on) spread();
+    $('comp').classList.toggle('pick', on); $('models').inert = !on; $('ask').inert = on; $('model').setAttribute('aria-expanded', on);
+    if (on) ($('models').querySelector('.on') || $('models').firstChild)?.focus({ preventScroll: true });
+  };
+  $('models').inert = true;
+  $('model').onclick = () => { pickRow(true); post({ models: true }); };
+  $('models').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('models').querySelectorAll('button').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b); });   // the highlight lands first
+    post({ model: b.dataset.v }); $('model').textContent = b.textContent;
+    pickTimer = setTimeout(() => pickRow(false), reduced.matches ? 0 : 170);
+  };
+  $('models').onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); pickRow(false); $('model').focus(); } };
+  // Point at your screen. The app owns the mark; the page shows its state. coachPending: the one-time intro until Got it or first use
+  const POINTER = $('point').innerHTML, bar = $('pointbar');
+  bar.querySelector('.chip i').innerHTML = POINTER;
+  let coachPending = false;
+  const coachDone = () => {
+    if (coachPending) { coachPending = false; post({ pointCoached: 1 }); }
+    if (bar.dataset.s === 'coach') { delete bar.dataset.s; fit(); }
+  };
+  const coachShow = () => {
+    if (!coachPending || bar.dataset.s) return;
+    bar.dataset.s = 'coach'; bar.querySelector('.hint').innerHTML = '<b>Point at your screen:</b> click ' + POINTER + ' below, then circle, click or scribble on anything and type or say your question.'; fit();
+  };
+  $('point').onclick = () => { if (working) return status('Finish or stop the current answer first'); coachDone(); post({ point: 1 }); };   // a refused click keeps the coach
+  bar.querySelector('.rm').onclick = () => post({ pointClear: 1 });
+  bar.querySelector('.gotit').onclick = coachDone;
+  const markShot = () => { const img = bar.querySelector('img'); return bar.classList.contains('has') && !img.hidden && img.src; };   // the crop the next ask carries into its bubble
+  $('mic').onclick = () => { $('ask').value = ''; comp(false); post({ mic: 1 }); };
+  const status = (s, live) => {
+    if (s && listening) s = 'Listening…';   // early AI notes never replace it while the user talks
+    if ($('status').firstChild?.textContent === s && $('status').classList.contains('live') === !!live) return;   // the same line again: no re-entrance
+    $('status').className = live ? 'live' : '';
+    $('status').innerHTML = '<span></span>'; $('status').firstChild.textContent = s;
+  };
+  const enableSafeMode = () => { status('Safe mode on · Settings turns it off'); post({ safe: true }); };
+  $('mode').onclick = enableSafeMode;
+  $('mode').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enableSafeMode(); } };
+  let followFrame=0;
+  const follow = ms => { cancelAnimationFrame(followFrame); const end = performance.now() + ms; (function f() { fit(); if (performance.now() < end) followFrame=requestAnimationFrame(f); })(); };   // interrupt a prior transition instead of stacking geometry loops
+  // ✎ [{c, label, t, add}]: what this ask remembered (✓) or forgot (struck through), as one row; Settings opens on the item
+  const CHECK = '<svg viewBox="0 0 10 10"><path d="M2 5.3l2 2L8 3"/></svg>', DASH = '<svg viewBox="0 0 10 10"><path d="M2.5 5h5"/></svg>';
+  const receipt = items => {
+    if (!items.length) return;
+    const adds = items.some(i => i.add), dels = items.some(i => !i.add), d = document.createElement('div');
+    d.className = 'mem' + (adds ? '' : ' off');
+    d.innerHTML = `<button class="mem-h" aria-expanded="false"><i class="ic">${adds ? CHECK : DASH}</i><b></b><span class="cat"></span><svg class="chev" viewBox="0 0 10 10"><path d="M3.5 2l3 3-3 3"/></svg></button><div class="mem-b" inert><div><div class="mem-card"></div></div></div>`;
+    d.querySelector('b').textContent = adds && dels ? 'Updated' : adds ? 'Remembered' : 'Forgot';
+    d.querySelector('.cat').textContent = '· ' + [...new Set(items.map(i => i.label))].join(', ');
+    const card = d.querySelector('.mem-card'), body = d.querySelector('.mem-b');
+    let i = 0;
+    for (const label of new Set(items.map(i => i.label))) {
+      const c = document.createElement('div'); c.className = 'mem-c'; c.textContent = label; card.append(c);
+      for (const item of items.filter(x => x.label === label)) {
+        const b = document.createElement('button'); b.className = 'mem-i' + (item.add ? '' : ' del'); b.style.setProperty('--i', i++);
+        b.innerHTML = (item.add ? CHECK : DASH) + '<span></span><em>Settings ›</em>'; b.querySelector('span').textContent = item.t;
+        b.setAttribute('aria-label', (item.add ? 'Remembered' : 'Forgot') + ` in ${label}: ${item.t}. Open in Settings`);
+        b.onclick = e => { e.stopPropagation(); post({ memory: { c: item.c, t: item.t } }); };
+        card.append(b);
+      }
+    }
+    d.querySelector('.mem-h').onclick = e => {
+      e.stopPropagation();
+      const open = d.classList.toggle('open'); body.inert = !open; e.currentTarget.setAttribute('aria-expanded', open);
+      follow(420);   // the box grows and shrinks with it, frame by frame
+    };
+    const a = part('a'); a ? a.after(d) : turn().append(d); fit();
+  };
+  const settle = () => turn()?.querySelectorAll('.step.live').forEach(e => { e.classList.remove('live'); e.classList.add('done'); });
+  const unstream = () => $('thread').querySelectorAll('.a.streaming').forEach(a => { a.classList.remove('streaming'); a.replaceChildren(); });   // the answer so far was a note, or a later attempt follows
+  const { MML, markdown, shut } = E;   // the answer renderer, shared with agents.html
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  // ── the answer, made interactive: link chips name their site, code blocks get a language and Copy, the latest answer gets actions ──
+  const CLOVER_MARK = '<svg viewBox="-12 -12 24 24" aria-hidden="true">' + [45, 135, 225, 315].map(r => `<path transform="rotate(${r})" d="M0-.6C-1.4-1.9-5.2-3.2-4.3-6.5-3.5-9-.7-8.8 0-6.9.7-8.8 3.5-9 4.3-6.5 5.2-3.2 1.4-1.9 0-.6Z"/>`).join('') + '<circle r="1.5"/></svg>';
+  const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+  const ACTIONS = [['copy', COPY_ICON, 'Copy', 'Copy this answer'],
+    ['speak', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.2h2.3l3.4-2.7v9L4.8 9.8H2.5z"/><path d="M10.6 5.7a3.3 3.3 0 0 1 0 4.6M12.6 3.8a6 6 0 0 1 0 8.4"/></svg>', 'Read aloud', 'Read this answer aloud'],
+    ['follow', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5A5.5 5.5 0 1 0 3.2 10.7L2.5 13.5l2.8-.7A5.5 5.5 0 0 0 8 13.5z"/><path d="M5.8 8h4.4M8 5.8v4.4"/></svg>', 'Follow up', 'Ask a follow-up']];
+  const STAR_LINES = ['Enjoying Clover? Give it a star on GitHub', 'Clover is open source, made by Hackyard. Star it on GitHub', 'Like this little clover? A GitHub star helps it grow'];
+  const hostOf = href => { try { const u = new URL(href); return u.protocol === 'mailto:' ? u.pathname : u.hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const flash = (b, text) => { const label = b.querySelector('span'), was = b.dataset.label || (b.dataset.label = label.textContent); b.classList.add('did'); label.textContent = text;
+    clearTimeout(b.flash); b.flash = setTimeout(() => { b.classList.remove('did'); label.textContent = was; }, 1400); };
+  const iconButton = (svg, label, title) => { const b = el('button'); b.innerHTML = svg; b.append(el('span', '', label)); b.title = title; b.setAttribute('aria-label', title); return b; };
+  // Attributes only while it streams (re-renders compare class names, so a chip never makes words fade again); headers once it is done.
+  const decorate = (box, done = false) => {
+    if (!box?.querySelectorAll) return;
+    for (const a of box.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href'), host = hostOf(href), text = a.textContent.trim();
+      if (!host || a.dataset.host) continue;
+      if (text === href) { a.dataset.host = host; a.dataset.bare = ''; }   // a bare link reads as ↗ its site
+      else if (!text.toLowerCase().includes(host.toLowerCase())) a.dataset.host = host;
+    }
+    if (!done) return;
+    for (const pre of box.querySelectorAll(':scope > pre')) {
+      if (pre.previousElementSibling?.classList.contains('code-head')) continue;
+      const head = el('div', 'code-head'), copy = iconButton(COPY_ICON, 'Copy', 'Copy code');
+      head.append(el('span', '', pre.getAttribute('data-lang') || 'Code'), copy);
+      copy.onclick = e => { e.stopPropagation(); post({ copy: pre.textContent }); flash(copy, 'Copied'); };
+      pre.before(head);
+    }
+  };
+  // Your words while you talk: a word already shown stays (a revision only swaps its text), new words fade in, and the newest one
+  // stays light while it may still change (.tail). Plain text nodes and spans we make; never HTML.
+  const liveWords = (q, text) => {
+    const pieces = String(text).split(/(\s+)/).filter(Boolean), kids = [...q.childNodes];
+    let i = 0;
+    for (; i < pieces.length && i < kids.length; i++) {
+      const space = /^\s/.test(pieces[i]), k = kids[i];
+      if (space ? k.nodeType !== 3 : !k.classList?.contains('lw')) break;
+      if (k.textContent !== pieces[i]) k.textContent = pieces[i];
+    }
+    kids.slice(i).forEach(k => k.remove());
+    for (const piece of pieces.slice(i)) q.append(/^\s/.test(piece) ? piece : el('span', 'lw', piece));
+    q.querySelectorAll('.lw.tail').forEach(n => n.classList.remove('tail'));
+    q.querySelector('.lw:last-of-type')?.classList.add('tail');
+  };
+  const answerActions = a => {   // only the latest answer offers them
+    $('thread').querySelectorAll('.acts').forEach(e => e.remove());
+    if (!a?.dataset.answer || a.classList.contains('draft')) return;
+    const row = el('div', 'acts'); row.setAttribute('role', 'toolbar'); row.setAttribute('aria-label', 'Answer actions');
+    for (const [act, svg, label, title] of ACTIONS) {
+      const b = iconButton(svg, label, title); b.dataset.act = act;
+      b.onclick = e => {
+        e.stopPropagation();
+        if (act === 'copy') { post({ copy: a.dataset.answer }); flash(b, 'Copied'); }
+        else if (act === 'speak') { post({ speak: true }); flash(b, 'Reading…'); }
+        else comp(true, true);   // the cursor waits in the typing box
+      };
+      row.append(b);
+    }
+    a.after(row);
+  };
+  const leaf = c => c.nodeType === 3 || c.namespaceURI === MML || c.classList.contains('w') || c.classList.contains('tex');
+  const merge = (old, now, gone) => {   // keeps the nodes both share from the start (words on screen keep their fade) and swaps in the rest
+    const o = [...old.childNodes], n = [...now.childNodes]; let i = 0;
+    for (; i < o.length && i < n.length && o[i].nodeName === n[i].nodeName && o[i].className === n[i].className; i++)
+      if (!leaf(o[i])) merge(o[i], n[i], gone); else if (o[i].textContent !== n[i].textContent) break;
+    o.slice(i).forEach(c => { gone.push(c); c.remove(); }); old.append(...n.slice(i));
+  };
+  const reveal = (a, text, keep = false) => {   // the answer fades in word by word (a formula as one), under a second in total; a draft stays exactly as it will paste
+    const t = document.createElement('div'); t.append(a.classList.contains('draft') ? text : markdown(text));   // keep: a streamed answer, only its new words fade in
+    const units = [], boxes = [], walk = n => [...n.childNodes].forEach(c => {
+      if (c.nodeType === 3) c.replaceWith(...c.data.split(/(\s+)/).filter(Boolean).map(w => { if (/^\s/.test(w)) return w; const s = document.createElement('span'); s.className = 'w'; s.textContent = w; units.push(s); return s; }));
+      else if (c.namespaceURI === MML || c.classList.contains('tex')) units.push(c);
+      else { c.first = units.length; boxes.push(c); walk(c); }   // a block's marker, background or border fades in with its first word
+    });
+    walk(t);
+    const trim = n => { for (let c; (c = n.lastChild)?.nodeType === 1 && !leaf(c);) { if (c.textContent.trim()) return trim(c); c.remove(); } };
+    trim(t);   // a block still without words (a list item, heading or code block just opened) waits for them
+    const gone = [], was = [], take = n => n.at === undefined ? n.childNodes.forEach(take) : was.push(n), bare = u => u.textContent.replace(/[*_`]/g, '');
+    if (keep) merge(a, t, gone); else a.replaceChildren(...t.childNodes);
+    gone.forEach(take);
+    const now = performance.now(); if (!keep) a.next = now;   // one queue per answer: words start in reading order, each after the one before
+    let j = 0;
+    const fresh = units.filter(u => a.contains(u)), queued = fresh.filter(u => {   // a word re-rendered with the same text (a bold lead closing, a list starting) keeps its fade
+      if (j < was.length && bare(was[j]) === bare(u)) { u.at = was[j++].at; return false; }
+      j = was.length; return true;
+    });
+    const gap = Math.min(32, Math.max(0, 900 - (a.next - now)) / Math.max(1, queued.length));   // never more than 0.9 s behind: a long backlog catches up
+    queued.forEach(u => { u.at = Math.max(now, a.next); a.next = u.at + gap; });
+    fresh.forEach(u => u.style.animationDelay = `${u.at - now}ms`);
+    boxes.forEach(b => { if (a.contains(b)) b.style.animationDelay = `${(units[b.first]?.at ?? a.next) - now}ms`; });
+  };
+  let mini = null, miniTarget = null, miniEnd = 0, miniRemove = 0;
+  const miniRect = () => {
+    const v = mini?.querySelector('.mini-view');
+    if (!v) return post({miniRect: {rect: [0,0,0,0], clip: [0,0,0,0]}});
+    const r = v.getBoundingClientRect(), t = $('thread').getBoundingClientRect(), inner = mini.firstChild.getBoundingClientRect();
+    const x = Math.max(t.x,inner.x), y = Math.max(t.y,inner.y), right = Math.min(t.right,inner.right), bottom = Math.min(t.bottom,inner.bottom);
+    post({miniRect: {rect: [r.x,r.y,r.width,r.height], clip: [x,y,Math.max(0,right-x),Math.max(0,bottom-y)], opacity: +getComputedStyle(mini).opacity}});
+  };
+  const miniClear = () => {
+    clearTimeout(miniEnd); clearTimeout(miniRemove); miniEnd = miniRemove = 0; mini?.closest('.turn')?.classList.remove('preview'); mini?.remove(); mini = miniTarget = null; miniRect();
+  };
+  const miniFinish = (ok = true) => {
+    if (!mini || miniEnd) return;
+    if (!mini.classList.contains('on')) return miniClear();   // finished before it ever showed
+    mini.classList.toggle('done', ok);
+    if (ok) mini.querySelector('.mini-tag span').textContent = 'Done';
+    miniEnd = 1;   // the last frame stays until the next ask, typing, or a click on it
+    unpin();
+
+  };
+  // the picture is drawn under this see-through page: anything that scrolls under a pinned mini shows on top of it
+  const unpin = () => { mini?.closest('.turn')?.classList.remove('preview'); miniRect(); };
+  const miniUpdate = m => {
+    if (!turn() || !Number.isInteger(m.pid) || m.pid <= 0 || !/^\d+$/.test(m.windowID) || !Array.isArray(m.windowFrame) || m.windowFrame.length !== 4 || !m.windowFrame.every(Number.isFinite) || m.windowFrame[2] <= 0 || m.windowFrame[3] <= 0) return;
+    clearTimeout(miniEnd); clearTimeout(miniRemove); miniEnd = miniRemove = 0;
+    miniTarget = m;
+    if (!mini) {
+      mini = document.createElement('div'); mini.className = 'mini';
+      mini.innerHTML = '<div class="mini-inner"><button class="mini-view" type="button"><div class="mini-fallback"><img alt=""><span class="mini-title"></span></div><span class="mini-tag"><i></i><span></span></span><span class="mini-hint">Open ↗</span></button></div>';
+      part('steps').before(mini);
+      const v = mini.querySelector('.mini-view');
+      v.onclick = e => { e.stopPropagation(); post({miniOpen: true}); if (miniEnd) { miniClear(); follow(440); } };
+      v.onmouseenter = v.onmouseleave = () => follow(260);
+      void mini.offsetHeight; mini.born = performance.now();
+    }
+    mini.classList.remove('done');
+    clearTimeout(mini.wait);
+    const apply = () => {
+      if (!mini || miniEnd) return;
+      mini.classList.toggle('on', m.shown !== false); mini.inert = m.shown === false;
+      mini.closest('.turn')?.classList.toggle('preview', m.shown !== false); follow(440);
+    };
+    const wait = 500 - (performance.now() - mini.born);   // a task done in under half a second never flashes a mini screen; hiding is instant
+    if (m.shown === false || wait <= 0) apply(); else mini.wait = setTimeout(apply, wait);
+    mini.classList.toggle('live', !!m.live);
+    mini.querySelector('.mini-title').textContent = m.window || m.app || 'Window';
+    const image = mini.querySelector('img'); image.hidden = !m.icon; if (m.icon) image.src = m.icon;
+    mini.querySelector('.mini-view').setAttribute('aria-label', 'Open ' + (m.window || m.app || 'target window'));
+    mini.querySelector('.mini-tag span').textContent = m.app || 'Working';   // the step list right below already says what it's doing
+    follow(440);
+  };
+  const miniPoint = s => {
+    if (!miniTarget || !mini?.classList.contains('on')) return;
+    const p = s.trim().split(/\s+/).map(Number), f = miniTarget.windowFrame, v = mini.querySelector('.mini-view');
+    if (p.length !== 2 || !p.every(Number.isFinite) || p[0] < f[0] || p[1] < f[1] || p[0] > f[0]+f[2] || p[1] > f[1]+f[3]) return;
+    const scale = Math.min(v.clientWidth/f[2],v.clientHeight/f[3]);
+    v.querySelectorAll('.mini-point').forEach(e => e.remove());
+    const dot = document.createElement('i'), action = miniTarget.action;
+    dot.className = 'mini-point' + (action === 'scroll' ? ' scroll' : action === 'type' ? ' type' : '');
+    dot.style.left = ((v.clientWidth-f[2]*scale)/2 + (p[0]-f[0])*scale) + 'px';
+    dot.style.top = ((v.clientHeight-f[3]*scale)/2 + (p[1]-f[1])*scale) + 'px';
+    dot.style.setProperty('--dx', ({left:-14,right:14}[miniTarget.direction] || 0) + 'px');
+    dot.style.setProperty('--dy', ({up:-14,down:14}[miniTarget.direction] || 0) + 'px');
+    v.append(dot); if (reduced.matches) setTimeout(() => dot.style.opacity = 0, 650); setTimeout(() => dot.remove(), 850);
+  };
+  $('thread').addEventListener('scroll', miniRect);
+  new ResizeObserver(miniRect).observe($('thread'));
+
+  let clockStart = null, clockHeld = null, clockFrame = 0, clock = null;   // clockHeld: ms so far while a card waits for the user
+  const clockPaint = () => { const t = (performance.now() - clockStart) / 1000; clock.querySelector('b').firstChild.data = t < 60 ? t.toFixed(2) + ' s' : Math.floor(t / 60) + ':' + (t % 60).toFixed(2).padStart(5, '0'); };   // past a minute, stopwatch style: 4:01.27
+  const clockTick = () => {
+    if (clockStart === null) return;
+    clockPaint();
+    clockFrame = requestAnimationFrame(clockTick);
+  };
+  const clockStop = () => { cancelAnimationFrame(clockFrame); if (clockStart !== null) clockPaint(); clockStart = clockHeld = null; };
+  const clockHold = () => { if (clockStart === null) return; cancelAnimationFrame(clockFrame); clockPaint(); clockHeld = performance.now() - clockStart; clockStart = null; };
+  const clockGo = () => { if (clockHeld === null) return; clockStart = performance.now() - clockHeld; clockHeld = null; clockTick(); };
+  const clockBegin = () => {
+    if (clockStart !== null || clockHeld !== null || !turn()) return;
+    clock = document.createElement('div'); clock.className = 'elapsed';
+    clock.title = 'Time Clover spent working. Waiting for your pick or approval is not counted.';
+    clock.innerHTML = '<b>0.00 s</b>';
+    turn().append(clock); clockStart = performance.now(); clockTick();
+  };
+
+  // One line from Clover beside the agent's own orb (the chip's hue), in place of this turn's answer.
+  const agentAck=(a,row,text)=>{a.className='a agent-ack';a.replaceChildren();a.dataset.answer=text;
+    if(row?.id){const c=document.createElement('canvas'),p=E.r('breathing',32);c.width=c.height=64;c.dataset.agent=row.id;c.style.filter='hue-rotate('+(parseInt(row.id.slice(0,4),16)%90-45)+'deg)';const ctx=c.getContext('2d');ctx.scale(2,2);E.p(ctx,E.M[p.mode](32,0,p.opts),true,null);a.append(c);}
+    a.append(el('span','',text));};
+  // One ask can steer one agent and start others: each says its part on the same line.
+  const agentSay=(a,row,key,text)=>{const said={...JSON.parse(a.dataset.said||'{}'),[key]:text};a.dataset.said=JSON.stringify(said);agentAck(a,row,Object.values(said).map((t,_,all)=>all.length>1&&!/[.!?…]$/.test(t)?t+'.':t).join(' '));};
+  const agentAnswer=row=>(row.result||'').replace(/\[agent-result\b[\s\S]*$/,'').trim()||row.summary||'Done';   // as agents.html reads it
+  // What an agent made, as it says: Google types by mimeType, files by extension, the rest by host.
+  const AGENT_KINDS=[[/spreadsheet|\.(csv|xlsx?|numbers)$/i,'Spreadsheet','<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12M6 2v12"/>'],[/presentation|\.(pptx?|key)$/i,'Presentation','<rect x="1.5" y="3" width="13" height="8.5" rx="1.5"/><path d="M8 11.5v2.5M5.5 14h5"/>'],
+    [/document|\.(docx?|md|txt|pages|rtf)$/i,'Document','<path d="M4 1.5h5l3 3v10H4z"/><path d="M6 8h4M6 10.5h4"/>'],[/calendar|event/i,'Event','<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>'],
+    [/mail|draft/i,'Message','<rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="m2 4 6 5 6-5"/>'],[/^\//,'File','<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>']];
+  const agentMade=row=>{const said=agentAnswer(row);return (row.made?.length?row.made:(row.links||[]).map(url=>({url,title:''}))).flatMap(m=>{
+    const k=AGENT_KINDS.find(k=>k[0].test((m.type||'')+' '+m.url.split(/[?#]/)[0]))||[0,'Link','<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/>'];
+    if(!k[0]&&!m.title&&said.includes(m.url))return [];   // an untitled page the answer already links to is a source; a titled one came from a tool that made it
+    let host='';try{host=new URL(m.url).hostname.replace(/^www\./,'');}catch{}const file=m.url.startsWith('/');
+    return [{url:m.url,title:m.title||(file?m.url.split('/').pop():host)||m.url,sub:k[1]+' · '+(file?'In its folder':host),svg:k[2]}];}).slice(0,3);};
+  const keyButton=(text,key,go)=>{const b=document.createElement('button');if(go)b.className='go';const label=document.createElement('span');label.textContent=text;const cap=document.createElement('kbd');cap.textContent=key;cap.setAttribute('aria-hidden','true');b.append(label,cap);b.setAttribute('aria-keyshortcuts',key==='↩'?'Enter':'Escape');return b;};
+  const apiCost=u=>'≈'+(u<1?(u*100).toFixed(u<.1?2:1)+'¢':'$'+u.toFixed(2))+' at API prices';   // as Settings → Usage shows it
+  const agentCard=row=>{   // an agent finished: its answer first, then what it made; Open ↩ opens the main thing, Details the full report
+    $('thread').querySelectorAll('.agent-card').forEach(e=>e.remove());
+    const d=document.createElement('div');d.className='ok offer agent-card done';d.dataset.agent=row.id;
+    d.innerHTML='<div class="eyebrow"><i></i><span></span></div><b></b><div class="a"></div><div class="made"></div><div class="agent-actions keys"></div>';
+    d.querySelector('.eyebrow span').textContent=row.missingConnector?'Agent needs a connector':'Agent done';
+    d.querySelector('b').textContent=row.title;
+    const answer=d.querySelector('.a');answer.append(markdown(agentAnswer(row)));decorate(answer,true);answer.tabIndex=0;   // a scroller: the keyboard must reach it
+    if(row.learned){const tip=document.createElement('div');tip.className='tip learned';tip.dataset.k='Learned';tip.textContent='Say “'+row.learned+'” any time.';answer.after(tip);}
+    answer.onscroll=()=>answer.classList.toggle('more',answer.scrollHeight-answer.scrollTop-answer.clientHeight>4);
+    const actions=d.querySelector('.agent-actions'),add=(text,data,go=false)=>{const b=keyButton(text,go?'↩':'esc',go);if(!go)b.dataset.esc='';b.onclick=()=>{post(data);d.remove();fit();};actions.append(b);return b;};
+    const made=d.querySelector('.made'),things=agentMade(row);
+    for(const m of things){const b=document.createElement('button');b.title=m.url;b.innerHTML='<i><svg viewBox="0 0 16 16">'+m.svg+'</svg></i><span><b></b><small></small></span><svg class="out" viewBox="0 0 16 16"><path d="M6 3H3v10h10v-3M9 2.5h4.5V7M13.5 2.5 7.5 8.5"/></svg>';b.querySelector('b').textContent=m.title;b.querySelector('small').textContent=m.sub;
+      b.setAttribute('aria-label','Open '+m.title);b.onclick=()=>{post({agentOpen:row.id,target:m.url});d.remove();fit();};made.append(b);}
+    if(!made.children.length)made.remove();
+    if(things.length&&!row.missingConnector){const b=document.createElement('button');b.textContent='Details';b.onclick=()=>{post({agentOpen:row.id});d.remove();fit();};actions.append(b);}
+    add('Later',{agentLater:row.id});
+    if(row.missingConnector)add('Connect in Claude',{agentConnect:row.id},true);else if(things.length)add('Open',{agentOpen:row.id,target:things[0].url},true);else add('Details',{agentOpen:row.id},true);
+    if(row.cost>0){const cost=document.createElement('div');cost.className='usage';cost.textContent=apiCost(row.cost);d.append(cost);}
+    turn()?.querySelector('.elapsed')?.remove();   // the work moves to the agent; this box's timer has nothing to say
+    (turn()||$('thread')).append(d);
+    const over=d.offsetHeight+14-parseFloat(getComputedStyle($('thread')).maxHeight);   // a short box (14: the card's margin): the answer gives up room so its title and actions stay in view
+    if(over>0)answer.style.maxHeight=Math.max(60,answer.clientHeight-over)+'px';
+    answer.onscroll();working=false;clockStop();setState('breathing');status('Done');fit();
+  };
+  $('agents-pill').onclick=()=>post({agents:true});
+  document.addEventListener('click', e => { const a = e.target.closest?.('a[href]'); if (a) { e.preventDefault(); e.stopPropagation(); post({ link: a.href }); } }, true);   // links open in the browser, never in the box
+  document.addEventListener('keydown',e=>{const b=defaultButton();if(b&&e.key==='Enter'&&!e.isComposing&&!e.target.closest('button,input,textarea,select,a,[contenteditable=true]')){e.preventDefault();e.stopPropagation();b.click();}},true);
+  window.ui = {
+    agentDefaultAction(){defaultButton()?.click();},
+    movePending(){turn()?.querySelectorAll('.pk,.ok:not(.agent-card)').forEach(e=>e.remove());status('Moving to an agent…',true);fit();},   // a waiting pick or Allow goes with the ask
+    moveSource(){const r=$('orb').getBoundingClientRect();return [r.x,r.y,r.width,r.height];},
+    moveFailed(){status('Could not move');fit();},
+    paused(on=true){
+      $('thread').querySelector('.paused')?.remove();
+      if(!on){status('Clover resumed');fit();return}
+      const d=document.createElement('div');d.className='ok offer paused';d.innerHTML='<b>Clover is paused</b><div><button class="go">Resume</button></div>';d.querySelector('button').onclick=()=>post({resume:true});
+      $('thread').append(d);status('Paused');fit();
+    },
+    workerFailed(){
+      working=false;clockStop();settle();setState('error');status('Couldn’t start');
+      const d=document.createElement('div');d.className='ok offer worker';d.innerHTML='<b>Clover’s helper couldn’t start</b><p>Retry, or open Setup & Permissions to repair it.</p><div><button>Open Setup</button><button class="go">Retry</button></div>';
+      const [setup,retry]=d.querySelectorAll('button');setup.onclick=()=>post({setup:true});retry.onclick=()=>{retry.disabled=true;status('Starting…',true);post({workerRetry:true})};
+      (turn()||$('thread')).append(d);fit();
+    },
+    agentDone(row){agentCard(row);},
+    agentCancelled(){$('thread').querySelectorAll('.agent-card').forEach(e=>e.remove());if(!working&&!listening&&clockStart===null&&clockHeld===null)status('Ready');fit();},   // dismissing an old agent card does not stop the current ask
+    // The box says plainly that an agent took the ask (its orb swims to the chip meanwhile), then fades; the chip shows its steps.
+    agentStarted(row){$('thread').querySelectorAll('.agent-card').forEach(e=>{e.classList.add('gone');setTimeout(()=>{e.remove();fit();},360);});working=listening=false;settle();part('q')?.classList.remove('live','hear');setState('breathing');clockStop();
+      const queued=row?.status==='queued',key=queued?'queued':'started',a=part('a'),named=JSON.parse(a?.dataset[key]||'[]');status(queued?'Agent queued':'Agent started');
+      if(row?.title&&visible&&a&&(!a.textContent.trim()||a.dataset.said)){named.push('“'+row.title+'”');a.dataset[key]=JSON.stringify(named);const list=new Intl.ListFormat('en').format(named),many=named.length>1;   // one ask can start several and queue others
+        agentSay(a,row,key,queued?(many?'Queued agents for '+list+'. They start when others finish.':'Queued an agent for '+list+'. It starts when another one finishes.'):many?'I started agents on '+list+'. I’ll ping you when they’re done.':'I started an agent on '+list+'. I’ll ping you when it’s done.');}
+      if(!$('ask').value)comp(false);   // a sent typed ask leaves the empty composer focused, which would block the hand-off fade
+      fit();},
+    agentSteered(row){working=listening=false;settle();part('q')?.classList.remove('live','hear');setState('breathing');status('');clockStop();
+      const a=part('a');if(a)agentSay(a,row,'told '+(row?.id||''),typeof row==='string'?row:'Told the '+row.title+' agent: '+(row.steer?.text||row.steer?.ack||'Got it'));fit();},
+    agentCount(value){const count=typeof value==='number'?value:value.count,pill=$('agents-pill'),label=count+' agent'+(count===1?'':'s');pill.hidden=!count;pill.classList.toggle('attention',!!value.attention);
+      pill.lastChild.textContent=label;pill.title=value.attention?'An agent needs you':'Open Agents';pill.setAttribute('aria-label',label+(value.attention?', one needs you':' running')+'. Open Agents');fit();},
+    agentEscape(){const b=$('thread').querySelector('.agent-card [data-esc]');if(b)b.click();else post({agentGone:true});},   // Esc is a native hotkey: it picks the card's quiet choice
+    selected(t) {   // the text Clover is working from, so the user knows it saw the right thing
+      const d = turn(); if (!d || !t.trim()) return;
+      const s = document.createElement('div'); s.className = 'sel'; s.textContent = 'Selected: “' + t.trim().replace(/\s+/g, ' ') + '”';
+      d.prepend(s); fit();
+    },
+    rewrite([draft, mode, editable]) {   // mode: replace · delete · draft (new text to paste elsewhere)
+      const d = turn(); if (!d) return;
+      part('a')?.classList.add('draft');
+      $('thread').querySelectorAll('.rewrite').forEach(e => e.remove());
+      const bar = document.createElement('div'); bar.className = 'rewrite'; bar.dataset.mode = mode;
+      const actions = { replace: [['Replace', 'replace'], ['Try again', 'retry'], ['Copy', 'copy']], delete: [['Delete', 'replace'], ['Try again', 'retry']], draft: editable ? [['Insert', 'replace'], ['Copy', 'copy'], ['Try again', 'retry']] : [['Copy', 'copy'], ['Try again', 'retry']] }[mode] || [];
+      for (const [label, action] of actions) {
+        const b = document.createElement('button'); b.textContent = label;
+        if (mode === 'draft' && action === 'copy' && !editable) b.className = 'go';
+        if (action === 'replace') { b.className = mode === 'delete' ? 'go del' : 'go'; b.disabled = !editable; b.title = !editable ? 'This app does not let Clover edit here. Use Copy.' : mode === 'draft' ? 'Insert at your cursor' : label + ' the selected text'; }
+        b.onclick = e => { e.stopPropagation(); post(action === 'copy' ? {copy: draft} : {[action]: true}); };
+        bar.append(b);
+      }
+      const clockRow = d.querySelector('.elapsed'); clockRow ? clockRow.before(bar) : d.append(bar); fit();   // the actions sit with the draft, the timer stays last
+    },
+    replaced(ok) {
+      const bar = turn()?.querySelector('.rewrite'); if (!bar) return;
+      const note = document.createElement('div'); note.className = 'rewrite-note'; note.setAttribute('role', 'status');
+      const draft = bar.dataset.mode === 'draft';
+      note.textContent = ok ? ({delete: 'Deleted', draft: 'Inserted'}[bar.dataset.mode] || 'Replaced') : draft ? 'Your cursor moved. Click where it goes and ask again, or use Copy.' : 'Selection changed or this app cannot replace it. Select the text and ask again, or use Copy.';
+      turn().querySelector('.rewrite-note')?.remove(); bar.after(note);
+      bar.querySelector('.go').disabled = true; fit();
+    },
+    mini(m) { miniUpdate(m); },
+    point(value) {   // {active, marked, picked, thumb}: pointing now, a mark is waiting, it is one of Clover's marks, a picture of it; false: none
+      const active = !!value?.active, marked = !!value?.marked, button = $('point'), img = bar.querySelector('img'), was = $('status').textContent;
+      button.classList.toggle('active', active); button.classList.toggle('marked', marked);
+      button.setAttribute('aria-pressed', active);
+      if (typeof value?.thumb === 'string') { img.hidden = !value.thumb; img.src = value.thumb; }
+      if (!marked) { img.hidden = true; img.removeAttribute('src'); }
+      if (active || marked) coachDone();
+      if (active || marked) bar.dataset.s = active ? 'on' : 'marked'; else delete bar.dataset.s;
+      bar.classList.toggle('has', marked);
+      bar.querySelector('.hint').textContent = active && !marked ? 'Click, circle or scribble on anything, then ask' : '';
+      if (active) { status('Pointing…'); comp(true, true); }   // the cursor waits in the box: draw, then type
+      else if (marked) { status('Marked'); if (value?.picked) comp(true, true); }   // clicked a drawn mark: ask about it next
+      else if (was === 'Pointing…' || was === 'Marked') status('');
+      fit();
+    },
+    pointCoach(open) { coachPending = true; if (open) comp(true); else if ($('comp').classList.contains('open')) coachShow(); },   // open: the first ask after setup shows it without a hover
+    finished() { clockStop(); miniFinish(false); unstream(); },
+    dictate(on) { dictateMode(on); },   // the last dictation's wave must not show on the next; its empty turn never reaches the box
+    locked(on) { document.body.classList.toggle('locked', !!on); fit(false); },   // a double tap: hands-free until the next press; the pill makes room for the lock
+    visible(on) { visible = on; boxH = 0; if (!on) { clockStop(); miniClear(); } fit(false); },   // shown again: the box takes its size at once, then springs
+    limit(h) {
+      const value = h + 'px';
+      if ($('card').style.getPropertyValue('--screen-height') === value) return;
+      $('card').style.setProperty('--screen-height', value);
+      if ($('card').classList.contains('held')) $('card').style.minHeight = Math.min(h, parseFloat($('card').style.minHeight) || 0) + 'px';
+      fit(false);
+    },
+    reset() { miniClear(); clockStop(); unswipe(); $('card').style.animation = ''; $('thread').innerHTML = ''; $('thread').style.maxHeight = ''; $('card').classList.remove('held'); $('card').style.minHeight = ''; $('card').classList.remove('again'); void $('card').offsetWidth; },
+    quietListen(on, hint) {   // hands-free: a "Hands-free" pill with a turning clover beside the answer's timer until words arrive; hint: how to end it
+      $('thread').querySelectorAll('.elapsed :is(.hf, .hf-hint)').forEach(e => e.remove());
+      const t = on && [...$('thread').querySelectorAll('.elapsed')].pop();
+      if (t) {
+        const h = document.createElement('span'); h.className = 'hf'; h.setAttribute('role', 'status'); h.setAttribute('aria-label', 'Hands-free. Listening');
+        h.innerHTML = CLOVER_MARK + '<span>Hands-free</span><span class="hf-l">Listening<i>.</i><i>.</i><i>.</i></span>'; h.firstChild.classList.add('hf-clover');
+        t.querySelector('b').after(h); t.append(el('span', 'hf-hint', typeof hint === 'string' && hint ? hint : 'Say “stop” to end'));
+      }
+      fit(false);
+    },
+    listen(mode) {   // true: a typed ask keeps the box; "dict": a hidden dictation turn
+      $('thread').querySelectorAll('.elapsed :is(.hf, .hf-hint), .acts').forEach(e => e.remove());
+      const keep = mode === true, dict = mode === 'dict';
+      dictateMode(dict);   // establish this turn's kind here: separate native WebKit calls can arrive after this one
+      miniClear(); clockStop();
+      $('thread').querySelectorAll('.rewrite, .paused, .worker').forEach(e => e.remove());   // a new ask: a paused card (resumed elsewhere) or a helper failure no longer applies
+      hover = false;
+      listening = !keep;
+      document.body.classList.toggle('hearing', listening);
+      working = false;
+      if (keep) $('ask').value = ''; else comp(false);
+      if ($('thread').children.length) $('card').classList.add('again');
+      if (!dict) [...$('thread').children].forEach(e => e.classList.add('old'));
+      while ($('thread').children.length > 5) $('thread').firstElementChild.remove();
+      const d = document.createElement('div'); d.className = dict ? 'turn dict' : 'turn';
+      d.innerHTML = '<div class="q live empty" title="Click to edit and ask again"></div><div class="steps"></div><div class="a" title="Click to copy this answer"></div>';
+      if (!keep) d.firstChild.classList.add('hear');
+      const shot = !document.body.classList.contains('dictate') && markShot();
+      if (shot) {
+        const b = document.createElement('button'); b.className = 'shot'; b.title = 'What you marked'; b.setAttribute('aria-expanded', false);
+        b.innerHTML = '<img alt="What you marked">'; b.firstChild.onload = () => fit(); b.firstChild.src = shot;   // decoded after this fit: size the box again
+        b.onclick = e => { e.stopPropagation(); b.setAttribute('aria-expanded', b.classList.toggle('big')); follow(360); };
+        d.prepend(b);
+      }
+      $('thread').append(d); atBottom = true;   // a new ask: back to following the newest
+      setState('listening'); boost = 1; status('Listening…', true); fit();
+    },
+    level(v) {   // 0–1 from the mic; the leaves and the wave follow it on their springs (frame above)
+      v = Math.min(1, Math.max(0, +v || 0));
+      heard = state === 'listening' ? Math.sqrt(Math.max(0, v - .02) / .98) : 0;   // a quiet voice still moves them; room noise stays flat
+      if (reduced.matches && document.body.classList.contains('hearing')) waveFrame(0, performance.now());   // no springs: the bars just show the level
+    },
+    words(w) {
+      const q = part('q'); if (!q) return;
+      q.classList.toggle('empty', !w.trim()); liveWords(q, w);
+      fit();
+    },
+    think() {
+      clockBegin();
+      listening = false;
+      document.body.classList.remove('hearing');
+      working = true;
+      boost = 1; $('orb').style.transform = ''; setState('solving');
+      part('q')?.classList.remove('live', 'hear'); status('Thinking…', true); fit();
+    },
+    finishing(label) {   // dictation released: the wave goes and the pill folds into the working orb
+      listening = false; boost = 1; $('orb').style.transform = ''; document.body.classList.remove('locked', 'hearing');
+      setState('solving'); pill('finishing', label);
+    },
+    dictated({ text, ok, words, history }) {   // landed (no text): a green check; otherwise one short line (ok: with a check); words: unsaved, so they can be copied; history: saved there
+      listening = false; boost = 1; $('orb').style.transform = ''; document.body.classList.remove('locked', 'hearing');
+      setState('breathing');
+      const n = text ? pill('said', text, ok) : pill('done', 'Inserted');
+      if (words) {
+        const button = document.createElement('button'); button.className = 'btn'; button.textContent = 'Copy';
+        button.onclick = () => { post({ copy: words }); button.textContent = 'Copied'; };
+        n.append(' ', button); fit(false);
+      }
+      if (history) {
+        const button = document.createElement('button'); button.className = 'btn'; button.textContent = 'History';
+        button.onclick = () => post({ dictationHistory: true });
+        n.append(' ', button); fit(false);
+      }
+    },
+    learned(word) {
+      const button = document.createElement('button'); button.className = 'btn'; button.textContent = 'Undo';
+      button.onclick = () => { button.disabled = true; post({ learnedUndo: true }); };
+      pill('said', `Learned “${word}”`, true).append(' ', button); fit(false);
+    },
+    idea([i, text]) {   // "Ideas when I'm away": the pill grows into one line; click it to ask, ✕ lets it go
+      const go = document.createElement('button'); go.className = 'idea'; go.textContent = text; go.onclick = () => post({ idea: i });
+      const x = document.createElement('button'); x.className = 'ideax'; x.setAttribute('aria-label', 'Close'); x.innerHTML = $('x').innerHTML; x.onclick = () => post({ ideaClose: true });
+      pill('said').append(go, x); fit(false);
+    },
+    line(l) {
+      const tag = l[0], s = l.slice(2);
+      let top = null;   // a streamed answer: the box keeps its start in view and never chases the bottom
+      if (tag !== '…' && tag !== '✓') unstream();
+      if (tag === '…') {   // the answer as it arrives; ✓ replaces it
+        const a = part('a'); if (a && !a.dataset.answer) { clockBegin(); if (!s) unstream(); else { reveal(a, shut(s.replace(/\u2028/g, '\n').replace(/\S+$/, '')), a.classList.contains('streaming')); a.classList.add('streaming'); decorate(a); top = a; } }   // its last word may still be arriving
+      }
+      else if (tag === '▣') { try { miniUpdate(JSON.parse(s)); } catch {} }
+      else if (tag === '@') miniPoint(s);
+      else if (tag === '·') status(s, true);
+      else if (tag === '▸') {
+        clockBegin();   // speculative and instant work can arrive before native calls think()
+        settle();
+        const st = part('steps'), last = st.lastElementChild, verb = t => t.split(/[\s→]/)[0];
+        if (last?.classList.contains('step') && verb(last.textContent) === verb(s)) { last.classList.add('live'); last.firstChild.textContent = s; }   // the same kind of step again (scroll, scroll): one row that updates, not a list
+        else {
+        const positions = mini?.classList.contains('on') && !reduced.matches ? new Map([...st.children].map(e => [e, {top:e.getBoundingClientRect().top,opacity:+getComputedStyle(e).opacity}])) : null;
+        if (positions) for(const e of positions.keys())e.getAnimations().forEach(a=>a.cancel());
+        const d = document.createElement('div'); d.className = 'step live'; d.innerHTML = '<span></span>'; d.firstChild.textContent = s;
+        st.append(d);
+        while (st.children.length > 4) { st.firstChild.remove(); st.dataset.more = (+st.dataset.more || 0) + 1; }   // long tasks: a quiet count, not a wall of steps
+        if (positions) for (const e of st.children) e.animate([{transform:`translateY(${positions.has(e) ? positions.get(e).top - e.getBoundingClientRect().top : 19}px)`,opacity:positions.get(e)?.opacity??0},{transform:'none',opacity:1}],{duration:280,easing:'cubic-bezier(.23,1,.32,1)'});
+        }
+        status(s, true);
+        setState(/^(Searching|Reading|Looking|Taking|Checking|Finding|Waiting)/.test(s) ? 'searching' : /^(Moving|Opening|Using|Clicking|Scrolling|Pressing|Dragging|Typing)/.test(s) ? 'working' : 'connecting');
+      } else if (tag === '✓') {
+        miniFinish(); clockStop();
+        working = false;
+        settle(); part('q')?.classList.remove('live'); status('');
+        const a = part('a'); if (a) { const shown = a.classList.contains('streaming'); a.classList.remove('streaming'); a.dataset.answer = s; reveal(a, s, shown); decorate(a, true); answerActions(a); if (shown) top = a; } setState('done');   // words already on screen do not fade in again
+        document.querySelectorAll('.redo').forEach(e => e.remove());   // only the latest answer offers it
+        const q = part('q')?.textContent.trim();
+        if (q && clock?.closest('.turn') === turn()) {   // "That's wrong" also drops a learned shortcut that did the wrong thing
+          const b = document.createElement('button'); b.className = 'redo'; b.textContent = 'Try again';
+          b.onclick = e => { e.stopPropagation(); b.remove(); post({ send: `That's wrong, try again: ${q}\n(If it isn't clear what to change, ask me what was wrong.)` }); };
+          clock.append(b);
+        }
+      } else if (tag === '✎' && turn()) { try { receipt(JSON.parse(s)); } catch {}
+      } else if (tag === 'i' && turn()) {
+        const learned = s.startsWith('Learned: '), cheer = s.startsWith('Support: '), d = document.createElement('div');   // "Learned" when it saved a rule, the GitHub star line, else "Tip"
+        d.className = 'tip' + (learned ? ' learned' : cheer ? ' cheer' : ''); d.dataset.k = learned ? 'Learned' : cheer ? '★' : 'Tip'; d.textContent = learned ? s.slice(9) : cheer ? STAR_LINES[s.length % STAR_LINES.length] : s;   // the brain's support line becomes a GitHub star, in Hackyard's words
+        if (cheer) { const b = document.createElement('button'); b.className = 'support'; b.textContent = d.textContent; d.replaceChildren(b); b.onclick = () => { post({ cheer: true }); d.remove(); fit(); }; }
+        if (!learned) { const o = document.createElement('button'); o.className = 'off'; o.textContent = cheer ? 'Turn off' : 'Turn off tips'; d.append(o); }
+        turn().append(d);
+        setTimeout(() => { d.classList.add('gone'); setTimeout(() => { d.remove(); fit(); }, 400); }, 9000);   // never sticks around
+      }
+      fit(!top);
+      if (!folded && top && atBottom) {   // grow down to the answer's start, never past it or past where the user scrolled; once it is full they scroll on
+        const t = $('thread'), end = t.scrollHeight - t.clientHeight, start = top.getBoundingClientRect().top - t.getBoundingClientRect().top + t.scrollTop - 16;
+        t.scrollTop = Math.max(t.scrollTop, Math.min(end, start)); atBottom = start >= end;
+      }
+    },
+    msg(s) {
+      if (document.body.classList.contains('dictate')) return window.ui.dictated({ text: s });   // its status line and answer are hidden
+      miniFinish(false); clockStop();
+      listening = false; working = false; settle(); part('q')?.classList.remove('live'); setState('breathing'); status('');
+      document.body.classList.remove('hearing'); boost = 1; $('orb').style.transform = '';   // a quiet end can come straight from listening
+      if (part('q')?.classList.contains('empty')) { turn().remove(); status(s); }
+      else { const a = part('a'); if (a) { a.className = 'a cancel'; a.textContent = s; } }
+      fit();
+    },
+    stopped(s) {   // Esc or the hotkey cut it off
+      miniClear(); clockStop();
+      listening = false;
+      document.body.classList.remove('hearing');
+      working = false;
+      $('thread').querySelectorAll('.ok, .pk, .rewrite').forEach(e => e.remove());
+      turn()?.querySelectorAll('.step.live').forEach(e => { e.classList.remove('live'); e.classList.add('cut'); });
+      setState('breathing'); status(''); boost = 1; $('orb').style.transform = '';
+      const q = part('q');
+      if (!q || q.classList.contains('empty')) { turn()?.remove(); status(s); return fit(); }
+      q.classList.remove('live');
+      const a = part('a'); a.className = 'a stopped'; a.innerHTML = '<i></i><span></span>'; a.lastChild.textContent = s;
+      fit();
+    },
+    hover(on) {   // the mouse came over the box: the typing box grows in; left with nothing typed: it goes
+      hover = on;
+      if (on) comp(true);   // even while listening: the mic keeps going until the user clicks in
+      else if (!on && !$('ask').value && document.activeElement !== $('ask')) comp(false);
+    },
+    compose(on) { comp(on, on); },
+    draft(t) { $('ask').value = t; comp(true, true); },
+    tap([x, y]) {   // a click on the box, not a drag: on the answer = copy it, anywhere else = type
+      const el = document.elementFromPoint(x, y), b = el?.closest('a[href], .ok button, .ok, .pk button, .pk, .rewrite button, .code-head button, .acts button, .mini-view, .mem-i, .mem-h, .mem, .shot, #pointbar button, .redo, #fold, #agents-pill, .dn button, .tip .support');
+      const field = el?.closest('.ok input, .ok textarea, .pk input, .pk textarea');   // "Something else…": a text field in a card takes the cursor
+      if (field) return field.focus();
+      if (b?.matches?.('button:not(.mini-view, .c)')) b.animate?.([{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' });   // a press the eye can see
+      if (b) return b.click();
+      if (folded) return;
+      if (document.body.classList.contains('dictate')) return;   // the pill has no typing box: only its buttons act
+      if (el?.closest('#mode')) return enableSafeMode();
+      if ($('comp').classList.contains('pick')) pickRow(false);   // a click anywhere else closes the model row
+      if (el?.closest('.tip .off')) { const k = el.closest('.tip.cheer') ? 'support' : 'tips'; post({ off: k }); el.closest('.tip').remove(); status(k === 'tips' ? 'Tips off · The menu bar turns them back on' : 'Tip reminders off · Settings → About turns them back on'); return fit(); }   // its own "Turn off": no more of that kind
+      if (el?.closest('.tip.cheer')) post({ cheer: true });   // the support line opens GitHub, then goes like any tip
+      if (el?.closest('.tip')) { el.closest('.tip').remove(); return fit(); }   // click a tip: it goes
+      const on = el?.closest('.a:not(.stopped):not(.cancel)'), q = el?.closest('.q:not(.empty)');
+      drop();
+      if (on?.dataset.answer) post({ copy: on.dataset.answer });
+      else { if (q) $('ask').value = q.textContent; comp(true, true); }
+    },   // typing mode's shortcut: open and put the cursor in it
+    size(h) { $('thread').style.maxHeight = h + 'px'; fit(); },
+    hold(h) {   // pin the panel to the pointer while an edge is being dragged
+      const c = $('card'), t = $('thread');
+      h = Math.min(h, parseFloat(c.style.getPropertyValue('--screen-height')) || h);
+      c.classList.add('held'); c.style.minHeight = '';
+      const chrome = c.offsetHeight - t.offsetHeight;   // header, current composer and live CSS spacing
+      t.style.maxHeight = Math.max(60, h - chrome) + 'px';
+      c.style.minHeight = h + 'px'; post({ boxH: parseFloat(t.style.maxHeight) }); fit(false);
+    },
+    resizeDone() { const c = $('card'); c.classList.remove('held'); c.style.minHeight = ''; fit(); },
+    pickHear(w) {   // the shortcut over a choices card: it steps aside for the Listening… bubble (w: the words so far); no w: it comes back as it was
+      const d = $('thread').querySelector('.pk:not(.gone)'); let q = $('thread').querySelector('.q.reply');
+      if (w === undefined) {
+        if (!q) return;
+        q.remove(); listening = false; document.body.classList.remove('hearing'); boost = 1; $('orb').style.transform = '';
+        if (d) { d.hidden = false; setState('breathing'); status('Waiting for you'); }   // gone: it expired while hidden
+        return fit();
+      }
+      if (!d) return;
+      if (!q && listening) return window.ui.draft(w);   // a hands-free follow-up already shows its own turn
+      if (!q) { q = document.createElement('div'); q.className = 'q live hear reply'; d.before(q); d.hidden = true; comp(false); listening = true; document.body.classList.add('hearing'); setState('listening'); status('Listening…', true); }
+      q.classList.toggle('empty', !w.trim()); q.textContent = w; fit();
+    },
+    respond(text) {
+      const o = $('thread').querySelector('.pk:not(.gone) .other');   // a choices card: the main box works like its "Something else" field
+      if (o) { window.ui.pickHear(); $('ask').value = ''; o.value = text; o.onkeydown({ key: 'Enter', preventDefault() {} }); return true; }
+      const d = $('thread').querySelector('.ok.retry:not(.gone)');
+      if (!d) return false;
+      const t = text.toLowerCase().replace(/[.!?,]+/g, ' ').replace(/^\s*(?:um+|uh+|okay|ok|yeah|so)\s+/, '').replace(/\s+please\s*$/, '').replace(/\s+/g, ' ').trim();   // "Retry, please." = retry
+      const value = ['retry', 'try again', 'yes'].includes(t) ? 'r' : ['not now', 'no', 'cancel'].includes(t) ? 'n' : '';
+      const button=d.querySelector(`[data-answer="${value}"]`);
+      if(button){$('ask').value='';button.click();}
+      else { $('ask').value = text; status('Say “Retry” or “Not now”', true); }   // heard, but not an answer
+      return true;
+    },
+    notice(s) { status(s, true); },
+    ask([q, cmd, retry, details]) {   // retry: a failure card (Not now / Retry) instead of an approval
+      $('thread').querySelectorAll('.ok').forEach(e => e.remove()); unpin(); unstream();
+      const d = document.createElement('div'); d.className = 'ok';
+      if (retry) {
+        d.className = 'ok offer retry';
+        d.innerHTML = '<b></b><p></p><div><button data-answer="n">Not now</button><button data-answer="r" class="go">Retry</button></div>' +
+          (details ? '<button class="details">Copy Details</button>' : '');
+        d.querySelector('p').textContent = cmd;
+      } else {
+        d.innerHTML = '<b></b><code></code><div><button>Don’t Allow</button><button class="go">Allow</button></div>';
+        d.querySelector('code').textContent = cmd;
+        const c = d.querySelector('code');
+        d.onclick = () => {   // the whole command: grows open, click again to fold it back
+          if (c.classList.toggle('full')) c.classList.add('wrap'); else setTimeout(() => c.classList.contains('full') || c.classList.remove('wrap'), 340);
+          follow(360);
+        };
+      }
+      d.querySelector('b').textContent = q;
+      d.onanimationend = () => d.style.animation = 'none';   // so the shrink below can transition
+      const detailsBtn = d.querySelector('.details');
+      if (detailsBtn) detailsBtn.onclick = e => { e.stopPropagation(); post({ copy: details }); };
+      d.querySelectorAll(':scope > div > button').forEach((b, i) => b.onclick = e => {
+        e.stopPropagation(); if (d.classList.contains('gone')) return;
+        post(retry ? { pick: b.dataset.answer } : { allow: !!i }); clockGo(); status(retry ? (i ? 'Trying again' : 'Not now') : i ? 'Allowed' : 'Not allowed', true); setState('solving');
+        d.classList.add('gone'); follow(360); setTimeout(() => { d.remove(); fit(); }, 360);
+      });
+      (turn() || $('thread')).append(d); setState('breathing'); status('Waiting for you'); clockHold(); fit();
+      setTimeout(() => {
+        if (!d.isConnected || d.classList.contains('gone')) return;
+        post(retry ? { pick: 'n' } : { allow: false }); clockGo(); d.remove(); status(retry ? 'Offer expired' : 'Approval expired', true); setState('solving'); fit();
+      }, 60000);
+    },
+    improve() {   // once, after a task that worked: people who updated never saw setup's question
+      $('thread').querySelectorAll('.ok.improve').forEach(e => e.remove());
+      const d = document.createElement('div'); d.className = 'ok offer improve';
+      d.innerHTML = '<b>Help make Clover better?</b><p>When a task fails, send what you asked, the steps and why. Anonymous, cleaned first. Change it in Settings.</p><div><button>Not Now</button><button class="go">Help Improve</button></div>';
+      d.querySelectorAll(':scope > div > button').forEach((b, i) => b.onclick = e => {
+        e.stopPropagation(); if (d.classList.contains('gone')) return;
+        post({ improve: !!i }); status(i ? 'Thank you' : '', true);
+        d.classList.add('gone'); follow(360); setTimeout(() => { d.remove(); fit(); }, 360);
+      });
+      d.onanimationend = () => d.style.animation = 'none';
+      (turn() || $('thread')).append(d); fit();
+    },
+    pick({ q, options }) {   // "which one?": the index picked (or "" = none of these) goes back to the app, then the card goes
+      $('thread').querySelectorAll('.pk').forEach(e => e.remove()); unstream();
+      const d = document.createElement('div'); d.className = 'pk';
+      d.innerHTML = '<b></b><div class="g"></div><input class="other" placeholder="Something else…" aria-label="Something else: type or dictate, then press Return"><div class="bar"><button class="none">None of these</button><button class="back">All choices</button><button class="go">Use this</button></div>';
+      d.querySelector('b').append(markdown(q));
+      const g = d.querySelector('.g'), pics = options.some(o => o.img);
+      g.classList.toggle('list', !pics);   // nothing to preview (songs, people): one click picks
+      let on = null;
+      const view = c => { on?.classList.remove('on'); on = c; c?.classList.add('on'); d.classList.toggle('open', !!c); follow(360); };
+      const done = (i, s, own) => {   // own: what the user typed instead of a choice ("=" marks it, so "2" stays text)
+        if (d.classList.contains('gone')) return;
+        post({ pick: own ? '=' + own : i < 0 ? '' : String(i) }); clockGo();
+        if ((own || i >= 0) && part('steps')) {
+          const st = document.createElement('div'); st.className = 'step done'; st.innerHTML = '<span></span>';
+          st.firstChild.textContent = own ? 'You said: ' + own : 'Picked ' + options[i].label; part('steps').append(st);
+        }
+        status(s || (i < 0 ? 'None of these' : 'Picked'), true); setState('solving');
+        d.classList.add('gone'); follow(360); setTimeout(() => { d.remove(); fit(); }, 360);
+      };
+      options.forEach((o, i) => {
+        const c = document.createElement('button'); c.className = 'c'; c.style.animationDelay = i * 35 + 'ms';
+        c.innerHTML = (pics ? '<div class="th"></div>' : '') + '<div class="n"></div><div class="s"></div><div class="p"></div>';
+        if (pics && o.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.onload = () => fit(); im.src = o.img; c.firstChild.append(im); }
+        else if (pics) c.firstChild.textContent = o.kind || '';   // no preview: its file type
+        c.querySelector('.n').append(markdown(o.label)); c.querySelector('.s').textContent = o.sub; c.querySelector('.p').textContent = o.path || '';
+        c.title = o.path ? o.path + '/' + o.label : o.label; if (i < 9) c.setAttribute('aria-keyshortcuts', String(i + 1));   // long titles clip to two lines; hover shows all
+        c.choose = () => done(i);
+        c.onclick = e => { e.stopPropagation(); if (!pics) done(i); else view(on === c ? null : c); };
+        g.append(c);
+      });
+      d.onclick = () => view(null);   // a click outside the big one: all the choices again
+      d.onkeydown = e => {   // 1-9 picks, arrows move between choices, Return presses the focused one
+        if (e.target.matches('input') || e.metaKey || e.ctrlKey || e.altKey) return;
+        const cs = [...g.children], at = cs.indexOf(document.activeElement);
+        if (/^[1-9]$/.test(e.key) && cs[e.key - 1]) { e.preventDefault(); cs[e.key - 1].choose(); }
+        else if (e.key === 'Enter' && on && !e.isComposing && !e.target.closest('button,textarea,select,a,[contenteditable=true]')) { e.preventDefault(); go.click(); }   // a file grown big: Return uses it
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cs[Math.max(0, Math.min(cs.length - 1, at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
+      };
+      d.onanimationend = e => { if (e.target === d) d.style.animation = 'none'; };   // so the shrink can transition
+      const other = d.querySelector('.other');
+      other.onclick = e => e.stopPropagation();
+      other.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && other.value.trim()) { e.preventDefault(); done(-1, 'Got it', other.value.trim().slice(0, 300)); } };
+      const [none, back, go] = d.querySelectorAll('.bar button');
+      none.onclick = e => { e.stopPropagation(); done(-1); };
+      back.onclick = e => { e.stopPropagation(); view(null); };
+      go.onclick = e => { e.stopPropagation(); done([...g.children].indexOf(on)); };
+      (turn() || $('thread')).append(d); setState('breathing'); status('Waiting for you'); clockHold(); fit();
+      setTimeout(() => d.isConnected && done(-1, 'Pick expired'), 105000);   // the brain stops waiting at 110 s
+    },
+    mode(safe) { $('mode').classList.toggle('on', !safe); },
+    models({ list, pick }) {   // Claude's models, or the custom server's; none for a client without a choice
+      const name = v => ({cheapest: 'Cheapest', balanced: 'Balanced', capable: 'Most capable'})[v] || (/^(haiku|sonnet|opus)$/.test(v) ? v[0].toUpperCase() + v.slice(1) : v);
+      $('model').hidden = !list.length; $('model').textContent = name(pick);
+      $('models').replaceChildren(...list.map(v => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = name(v); b.classList.toggle('on', v === pick); b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', v === pick); return b; }));
+      spread();
+    },
+    pointer(p, x) {   // native's mouse tracking: .hot is the :hover chain under the point (x: on the ×'s corner); returns whether the cursor is a hand
+      const m = x ? $('x') : p.length ? document.elementFromPoint(p[0], p[1]) : null, now = [];
+      for (let e = m; e; e = e.parentElement) now.push(e);
+      hot.forEach(e => now.includes(e) || e.classList.remove('hot')); now.forEach(e => e.classList.add('hot')); hot = now;
+      return !!x || !!m && getComputedStyle(m).cursor === 'pointer';
+    },
+    gestures(on) { gesturesOn = !!on; if (!on) unswipe(); },   // trackpad swipes and pinches (on unless the app turns them off)
+    theme(t) {   // 'auto': follow the system. The switch eases over a quarter second instead of flashing
+      const root = document.documentElement, was = root.dataset.theme || '';
+      if ((t === 'light' || t === 'dark' ? t : '') === was) return;
+      if (!reduced.matches) { root.classList.add('theming'); clearTimeout(window.ui.themeT); window.ui.themeT = setTimeout(() => root.classList.remove('theming'), 300); }
+      if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
+    },
+    speaking(on) { setState(on ? 'speaking' : 'breathing'); },   // the orb talks while the answer is read aloud
+    copied() { status('Copied to clipboard'); setTimeout(() => $('status').textContent === 'Copied to clipboard' && status(''), 1400); },
+  };
+  // ── Trackpad gestures (on by default; ui.gestures(false) turns them off) ──
+  // Two fingers sideways: the box follows with a rubber band and, past a third of its width, flies off and closes as ✕ does;
+  // short of that it springs back. Pinch in: minimize to the bar; pinch out on the bar: back. Pull the bar down: back too.
+  // Two fingers down on an agent's card or an idea: its quiet choice (Later / ✕). Only clearly sideways (or, on a card, clearly
+  // downward) movement counts, and never where something could scroll that way, so reading, scrolling and clicks behave as before.
+  // Releases follow Apple's fluid-interface rules: a flick is judged by where its momentum would carry it, not where the fingers
+  // stopped; the spring home or the flight away starts at the fingers' own speed; fingers that come back mid-spring catch the box
+  // where it is. Crossing the point of no return ticks the Force Touch trackpad, once each way.
+  let gesturesOn = true;
+  const G = { kind: '', el: null, x: 0, y: 0, sx: 0, sy: 0, scale: 1, idle: 0, native: false, done: 0, trail: [], armed: false, shown: 0 };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const rubber = (d, dim) => Math.sign(d) * dim * (1 - 1 / (Math.abs(d) * .55 / dim + 1));   // follows the fingers, ever more reluctantly
+  const unrubber = (r, dim) => Math.sign(r) * (1 / (1 - Math.min(.98, Math.abs(r) / dim)) - 1) * dim / .55;   // where the fingers were for that offset
+  const give = (d, dim) => .55 / (Math.abs(d) * .55 / dim + 1) ** 2;   // how much of the fingers' speed the box has at d
+  const project = (v, rate = .99) => v / 1000 * rate / (1 - rate);   // Apple's momentum projection: where a flick at v px/s comes to rest
+  const haptic = kind => post({ haptic: kind });
+  const track = v => { const now = performance.now(); G.trail.push([now, v]); while (G.trail.length > 2 && now - G.trail[0][0] > 90) G.trail.shift(); };
+  const speed = () => { const t = G.trail, a = t[0], b = t[t.length - 1]; return t.length > 1 && b[0] - a[0] > 4 ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; };   // per second, over ~90 ms
+  const boxWidth = () => $('card').offsetWidth || 360;
+  const past = () => Math.max(110, boxWidth() * .3);
+  const scrollsThatWay = (from, dx, dy) => {
+    for (let n = from; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+      const st = getComputedStyle(n);
+      if (dx && /auto|scroll/.test(st.overflowX) && n.scrollWidth > n.clientWidth + 1 && (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1)) return true;
+      if (dy && /auto|scroll/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1 && (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1)) return true;
+    }
+    return false;
+  };
+  // A spring that starts where the element is and at the speed it was going (px/s), so nothing jumps and new fingers just take over.
+  const spring = (el, paint, from, to, v, zeta, done) => {
+    cancelAnimationFrame(el.flingId);
+    const s = { x: from, v, r: .38 }; let last = performance.now();
+    const step = now => {
+      springTo(s, to, Math.min(.05, (now - last) / 1000), zeta); last = now; paint(s.x);
+      if (Math.abs(s.x - to) < .4 && Math.abs(s.v) < 8) { el.flingId = 0; paint(to); done?.(); } else el.flingId = requestAnimationFrame(step);
+    };
+    el.flingId = requestAnimationFrame(step);
+  };
+  const paintSwipe = (d, flying) => {
+    const c = $('card'), w = boxWidth(); G.shown = d;
+    c.style.transform = d ? `translateX(${d}px) rotate(${d / w * 3}deg)` : '';
+    c.style.opacity = d ? String((1 - clamp(Math.abs(d) / w * 1.3, 0, flying ? 1 : .7)) * (G.armed ? .82 : 1)) : '';
+  };
+  const paintCard = (el, d) => { el.style.transform = d ? `translateY(${d}px)` : ''; el.style.opacity = d ? String(1 - clamp(d / 160, 0, .6)) : ''; el.shown = d; };
+  const paintPull = d => { $('card').style.transform = d ? `translateY(${d}px) scaleY(${1 + d / 400})` : ''; G.shown = d; };
+  const arm = on => { if (on === G.armed) return; G.armed = on; haptic('alignment'); };   // past the point of no return, or back: one tick
+  const begin = (kind, target) => {
+    const caught = target.flingId ? (kind === 'card' ? target.shown || 0 : G.shown) : 0;   // grabbed mid-spring: from where it is now
+    cancelAnimationFrame(target.flingId); target.flingId = 0;
+    G.kind = kind; G.el = target; G.x = G.y = 0; G.scale = 1; G.trail = []; G.armed = false;
+    if (kind === 'swipe') G.x = unrubber(caught, boxWidth()); else if (kind === 'card') G.y = caught > 0 ? unrubber(caught, 160) : 0;
+    clearTimeout(G.done); target.classList.remove('springing', 'flying'); target.classList.add('swiping');
+    target.style.animation = 'none';   // its entrance has played; inline motion now belongs to the fingers
+  };
+  const release = (target, to, away) => {   // Reduce Motion: no spring or flight, it simply goes or simply comes back
+    target.classList.remove('springing', 'flying', 'swiping'); void target.offsetWidth;
+    target.classList.add(away ? 'flying' : 'springing');
+    target.style.transform = to; target.style.opacity = away ? '0' : '';
+    clearTimeout(G.done); G.done = setTimeout(() => target.classList.remove('springing', 'flying'), 600);
+  };
+  const unswipe = () => {   // a new ask, a reset, or gestures turned off: the box is simply where it belongs
+    clearTimeout(G.idle); clearTimeout(G.done); G.kind = ''; G.sx = G.sy = G.x = G.y = G.shown = 0; G.scale = 1; G.native = false; G.armed = false;
+    const c = $('card'); cancelAnimationFrame(c.flingId); c.flingId = 0;
+    c.classList.remove('springing', 'flying', 'swiping'); c.style.transform = c.style.opacity = '';
+  };
+  const quietChoice = card => {   // what Esc / ✕ does for that card
+    if (card.classList.contains('dn')) card.querySelector('.ideax')?.click();
+    else card.querySelector('[data-esc]')?.click();
+    fit();
+  };
+  const gestureEnd = () => {
+    clearTimeout(G.idle);
+    const { kind, el: target } = G, v = speed(); G.kind = ''; G.sx = G.sy = 0; G.native = false;
+    target?.classList.remove('swiping');
+    if (kind === 'swipe') {
+      const landing = G.x + project(v), away = Math.abs(landing) > past(), dir = Math.sign(landing) || 1, w = boxWidth();
+      if (reduced.matches) release(target, away ? `translateX(${dir * w * 1.1}px) rotate(${dir * 4}deg)` : '', away);
+      else spring(target, d => paintSwipe(d, away), G.shown, away ? dir * w * 1.15 : 0, v * give(G.x, w), away ? 1 : .72);   // home with a little bounce: the fingers threw it
+      if (away) { haptic('level'); setTimeout(() => post({ close: true }), reduced.matches ? 0 : 160); G.done = setTimeout(unswipe, 700); }   // the same as ✕; if the box stays up, it comes back
+      else G.armed = false;
+    } else if (kind === 'card') {
+      const away = G.y + project(v) > 56;
+      if (reduced.matches) release(target, away ? 'translateY(48px) scale(.96)' : '', away);
+      else spring(target, d => paintCard(target, d), target.shown || 0, away ? 64 : 0, v * give(G.y, 160), away ? 1 : .72);
+      if (away) { haptic('level'); setTimeout(() => quietChoice(target), 240); }
+    } else if (kind === 'pull') {
+      const open = G.y + project(v) > 48;
+      if (open) { haptic('level'); foldBox(false); }
+      if (reduced.matches) paintPull(0); else spring($('card'), paintPull, G.shown, 0, 0, .7);
+    } else if (kind === 'pinch') {
+      const s = G.scale + project(v, .95);   // a quick pinch says enough even if it was short
+      if (!folded && s < .8) foldBox(true); else if (folded && s > 1.2) foldBox(false);
+      const k = parseFloat($('card').style.transform.slice(6)) || 1;
+      if (reduced.matches) release(target, '', false);
+      else spring(target, x => { target.style.transform = x === 1 ? '' : `scale(${x})`; target.style.opacity = ''; }, k, 1, 0, .7);
+    }
+    G.x = G.y = 0; G.scale = 1; G.trail = []; G.armed = false;
+  };
+  const pinchTo = scale => {
+    if (G.kind !== 'pinch') begin('pinch', $('card'));
+    G.scale = clamp(scale, .25, 4); track(G.scale);
+    arm(folded ? G.scale > 1.2 : G.scale < .8);
+    const k = folded ? clamp(1 + (G.scale - 1) * .1, .97, 1.06) : clamp(1 + (G.scale - 1) * .3, .84, 1.03);
+    $('card').style.transform = `scale(${k})`; $('card').style.opacity = folded ? '' : String(clamp(.55 + (k - .84) / .16 * .45, .55, 1));
+  };
+  document.addEventListener('wheel', e => {
+    if (!gesturesOn) return;
+    if (e.ctrlKey) {   // a pinch, as browsers without gesture events report it
+      e.preventDefault(); pinchTo(G.scale * Math.exp(-e.deltaY / 110));
+      clearTimeout(G.idle); G.idle = setTimeout(gestureEnd, 160); return;
+    }
+    if (G.kind === 'pinch') return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+    const natural = e.webkitDirectionInvertedFromDevice !== false, fx = natural ? -dx : dx, fy = natural ? -dy : dy;   // where the fingers went
+    clearTimeout(G.idle); G.idle = setTimeout(gestureEnd, 140);   // fingers (and their momentum) at rest: decide
+    if (!G.kind) {
+      G.sx += dx; G.sy += dy;
+      if (Math.abs(G.sx) + Math.abs(G.sy) < 6) return;   // too small to tell yet
+      const t = e.target.nodeType === 1 ? e.target : e.target.parentElement, card = t?.closest?.('.agent-card, .dn');
+      const sideways = Math.abs(G.sx) > Math.abs(G.sy) * 1.5, down = (natural ? -G.sy : G.sy) > Math.abs(G.sx) * 1.5;
+      if (t?.closest?.('input, textarea, #models')) G.kind = 'scroll';
+      else if (sideways && !folded && !document.body.classList.contains('dictate') && !scrollsThatWay(t, G.sx, 0)) begin('swipe', $('card'));
+      else if (down && folded) begin('pull', $('card'));   // the minimized bar, pulled open
+      else if (down && card && (card.classList.contains('agent-card') || card.querySelector('.idea')) && !scrollsThatWay(t, 0, G.sy)) begin('card', card);
+      else G.kind = 'scroll';   // a scroll stays a scroll until the fingers rest
+      if (G.kind === 'swipe') G.x += natural ? -G.sx : G.sx; else if (G.kind === 'card' || G.kind === 'pull') G.y += natural ? -G.sy : G.sy;
+    } else if (G.kind === 'swipe') G.x += fx;
+    else if (G.kind === 'card' || G.kind === 'pull') G.y += fy;
+    if (G.kind === 'swipe') {
+      e.preventDefault(); track(G.x); arm(Math.abs(G.x) > past());
+      paintSwipe(rubber(G.x, boxWidth()));
+      const v = speed();   // a real flick decides now, while it still has its speed, instead of crawling out on momentum
+      if (Math.abs(v) > 900 && Math.sign(v) === Math.sign(G.x) && Math.abs(G.x + project(v)) > boxWidth() * .75) { gestureEnd(); G.kind = 'scroll'; }
+    } else if (G.kind === 'card') {
+      e.preventDefault(); track(G.y); arm(G.y > 56);
+      paintCard(G.el, G.y > 0 ? rubber(G.y, 160) : -rubber(-G.y, 40));
+    } else if (G.kind === 'pull') {
+      e.preventDefault(); track(G.y); arm(G.y > 48);
+      paintPull(G.y > 0 ? rubber(G.y, 60) : 0);
+    }
+  }, { passive: false });
+  // Safari's own pinch events (WebKit sends them when the web view itself does not magnify)
+  document.addEventListener('gesturestart', e => { if (!gesturesOn) return; e.preventDefault(); clearTimeout(G.idle); G.native = true; begin('pinch', $('card')); });
+  document.addEventListener('gesturechange', e => { if (!gesturesOn || G.kind !== 'pinch') return; e.preventDefault(); pinchTo(e.scale); });
+  document.addEventListener('gestureend', e => { if (!gesturesOn || G.kind !== 'pinch') return; e.preventDefault(); gestureEnd(); });
+  // Force Touch (native sends the pressure, since the box's clicks go through it): the newest answer presses in with the pressure,
+  // 1:1 with no animation of its own; a force click reads it aloud, and letting go springs it back.
+  const F = { el: null, fired: false };
+  window.ui.force = ([x, y, stage, p]) => {
+    const a = gesturesOn && stage ? document.elementFromPoint(x, y)?.closest('.turn:not(.old) .a[data-answer]') : null;
+    if (F.el && F.el !== a) { const was = F.el; was.style.transition = 'transform 420ms var(--spring-bounce)'; was.style.transform = ''; setTimeout(() => was.style.transition = '', 450); }
+    F.el = a; if (!a) { F.fired = false; return; }
+    if (stage >= 2 && !F.fired) { F.fired = true; post({ speak: true }); }
+    if (reduced.matches) return;
+    a.style.transition = 'none'; a.style.transformOrigin = '50% 30%';
+    a.style.transform = `scale(${stage >= 2 ? .975 : 1 - Math.max(0, p - .35) * .025})`;
+  };
+  fit(); post({ ready: 1 });
+</script>
+</body></html>

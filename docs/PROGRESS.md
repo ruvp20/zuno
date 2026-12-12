@@ -126,3 +126,77 @@ can return text only. Web search requires a service selection.
   accepts “Hey AION” and keeps the older pronunciation. A physical microphone
   and spoken phrase remain needed for the live wake-word check. The app was
   left open to the Wake word control.
+
+## Zavrix 0.4.0 — 2026-12-11
+
+- Renamed the bundle, executable, icon, menus, settings, assistant prompts and microphone permission text to Zavrix. The existing bundle identifier carries preferences forward.
+- The floating assistant uses a transient utility panel excluded from window cycling. It hides the expanded transcript when the app deactivates. The original Atticus orb and header support native drag gestures with a four-point threshold. The compact and expanded forms share a saved top-left anchor.
+- Fixed speech punctuation for “Quit, GitHub”. English generated audio for “Hey Zavrix, open GitHub and then open Notes” and “Hey Ion, open GitHub and then open Notes” both produced “open GitHub and then open notes.” Each test observed one wake callback and automatic submission after a pause. A speech fixture exposed Apple's “Hey, Savericks” transcription for the new name.
+- The packaged WebKit test exercised all ten settings tabs, loading persisted wake, toggle mode and input choices, and changing another preference without clearing the wake switch. Native panel tests moved the compact and expanded orb 50 points horizontally and 10 vertically. The CLI dry run planned TextEdit. Finder creation, query, collision, move, Trash and undo passed. Node Spotify fixtures passed.
+- Settings now binds controls to native preferences, lists input devices, accepts a custom wake name, and reports actual microphone status. The current session's recent requests stay in memory. Settings offers no agent runner or connected-account setup.
+- A live launch showed Zavrix 0.4.0 and the system-default microphone in Voice & Sound. Enabling Wake word reached “Listening for ‘Hey Zavrix’”. A speaker-to-microphone time request was attempted. No time receipt was observed in this attempt.
+
+## Zuno 0.5.0 · 2026-12-11
+
+- Renamed the bundle and default wake phrase to Zuno. The legacy default Zavrix preference migrates to Zuno, existing custom phrases are preserved, and the bundle identifier stays the same.
+- Replaced the audio-engine tap with the selected-input AVCaptureSession approach from Atticus. The previous reconnect message was tied to any audio-engine configuration notification. Recorder failures now use capture-session runtime errors.
+- Added verified Accessibility minimize and restore actions. Local routing handles open, close or quit, and window commands before AI. The OpenAI-compatible provider accepts a base URL, model ID, and endpoint-scoped Keychain credential. Its optional app-action proposals are resolved locally and need approval before running.
+- A dry run resolved “open GitHub” to `/Applications/GitHub Desktop.app`. The live CLI returned a verified launch receipt for that bundle. Generated “Hey Zuno, open GitHub and then open Notes” and “Hey Ion, open GitHub and then open Notes” audio resolved to the two expected typed launch steps.
+- The generated test with a 1.4-second pause between “Hey Zuno” and “open Notes” yielded one Notes launch step. The Desktop checkout passed the command, overlay, Finder and Spotify fixture suites. The desktop bundle signature verified for both x86_64 and arm64.
+- With the MacBook Air Microphone selected, the running Desktop build reached “Listening for ‘Hey Zuno’”. Playback of the phrase through the Mac’s current audio output produced no observable wake receipt.
+- A user-spoken test updated the last-heard timestamp and submitted a request from the hardware microphone. The recorded transcript was “Go to ChatGPT.” and the browser planner requested a website address. The CLI GitHub launch and generated GitHub speech test above are separate checks.
+
+## Zuno 0.6.0 · 2026-12-11
+
+- Microphone readiness now waits for an audio buffer that the speech analyzer can accept. The capture watchdog detects a missing frame stream, and enabled wake monitoring retries automatically. Playback of spoken answers suspends wake recognition until speech ends.
+- The hands-free final-result pause changed from 1.45 seconds plus 230 ms of trailing capture to 1.05 seconds. Partial results still get 1.4 seconds. The three generated speech fixtures passed. They covered a continuous Zuno request, the Ion alias, and a command with a 1.4-second pause after the wake phrase.
+- Clover’s 110 ms Pip file is packaged and the preview control was exercised in Voice & Sound. The live Desktop build showed “Listening for ‘Hey Zuno’” with the MacBook Air Microphone, which now requires a delivered audio frame.
+- The native screen-picker entry point opened in the running app. A generated image containing “Cobalt Lantern” returned that text through the on-device Vision path and encoded a valid JPEG. The command suite checked the vision request’s image attachment and WebKit tested the settings and overlay entry points.
+- One live speaker playback produced the transcript “Hey, Zuno, what time is it?” and exposed a punctuation case that had routed to Apple Intelligence. A regression fixture now verifies that exact transcript produces the typed local clock action. Playback after the fix produced no observed clock receipt. The final build reached audio readiness in manual mode and returned to armed “Hey Zuno” mode after cancellation.
+- The final Desktop bundle passed the full command, overlay, Finder and Spotify fixture suites. Its ad hoc signature verified across x86_64 and arm64.
+
+## Zuno 0.6.1 · 2026-12-11
+
+- The local wake listener accepts the configured name with an optional “Hey”. It requests fast partial results, word times, and alternative readings. A wake survives transcript revisions. Only the primary transcript supplies command text.
+- Seven generated audio cases passed through the on-device analyzer and the typed planner. Each woke exactly once and submitted automatically. Samantha covered “Hey Zuno”, “Hey Ion”, and a pause after either “Hey Zuno” or “Zuno”. Samantha, Rishi and Daniel each passed “Zuno, open Notes”. Timed transcript fixtures also passed for a new call after background speech, a revised name after the cue, and conflicting commands in an alternative transcript.
+- The running 0.6.1 Desktop build displayed both wake names after receiving microphone buffers. Speaker playback of the clock question produced no confirmed clock receipt.
+
+## Zuno 0.6.2 · 2026-12-11
+
+- Typed and spoken requests now share app-name aliases and a bounded edit-distance matcher over installed apps. The matcher counts adjacent letter swaps as a single edit, preserves exact-name priority, and reports ambiguous ties. Tests cover both reported spellings, a misspelled Terminal, a similarly named competitor, an exact-name override, and path and short-name rejection.
+- The real local command path planned and launched Google Chrome and GitHub Desktop for “open chrime and then open geethub dekstop”, with a verified launch receipt for each app.
+- All eight generated speech cases passed. The new on-device Rishi fixture returned “open Chrome and then open GeetHubDesktop.” and automatically produced the expected two typed launch steps in order.
+- With MacBook Air Microphone selected, speaker playback of “Hey Zuno”, a pause, and “Open GitHub Desktop” produced “Open GitHub desktop.” and “GitHub Desktop is running.” in the live 0.6.2 overlay. A separate playback of “Zuno”, a pause, and “Open Chrome” advanced the last-heard timestamp, recorded “Open Chrome.” in Usage, and returned “Google Chrome is running.” An intervening continuous “Zuno, what time is it?” playback did not add a history entry. These acoustic checks used generated voices played through the Mac’s speakers.
+- The Desktop build passed the command, WebKit, Finder and Spotify fixture suites and the README Search dry run. Its signature verified for x86_64 and arm64.
+
+## Zuno 0.7.0 · 2026-12-11
+
+- Added a dedicated on-device wake request with a 50-second renewal and bounded audio handoff to the selected command model. The existing eight generated SpeechAnalyzer regression fixtures passed.
+- Downloaded and verified Clover’s Small Whisper model (190085487 bytes, SHA-256 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb). The production audio conversion and whisper-cli path returned “Zuno, open notes.” from the generated Samantha recording. The model lives in Zuno’s Application Support folder.
+
+## Zuno 0.7.1 · 2026-12-12
+
+- A running build transcribed its Apple Intelligence reply and submitted the playback as another request. Zuno now holds an explicit microphone exclusion through synthesis completion and a 650 ms output tail. Superseded speech callbacks cannot reopen the microphone. Automated checks passed for completion, interruption, late callbacks and the grace-period boundary.
+- In a live echo test, Apple Intelligence returned “Hey Zuno, what time is it” in response to a typed request. Zuno started speaking at 12:19:19, finished at 12:19:21, and armed its microphone after the tail. It recorded no second wake or voice submission from its reply.
+- With Suggest app actions enabled, an OpenAI-compatible request can return either an answer or a typed proposal in one response. The localhost HTTP fixture returned the answer through one POST. Invalid action responses remain errors, and app proposals still require confirmation before execution.
+- The first acoustic batch with the playback fix used eight generated phrases across three voices. Six woke and submitted, four routed to the local planner, and two were mistranscribed. One command included prior speech, and “Hey, Zulu, open Chrome.” included a second recognizer’s rendering of the wake name. The follow-up patch bounds the pre-roll and handles that spelling after wake. The word “Zulu” alone does not activate the assistant.
+- The final source build passed all eight recorded speech fixtures plus the post-wake “Hey, Zulu” regression assertion. The command, WebKit, Finder, local-record, playback and Spotify suites and the Search dry run passed. The Desktop app signature verified for arm64 and x86_64. AppKit reported the running orb as an accessory app, and the orb’s right-click menu opened a separate Settings window with all tabs.
+- On the final Desktop bundle, four generated speaker-to-microphone calls woke and submitted four requests. “Hey Zuno, open Chrome”, “Zuno” followed by a time request, and “Zuno, what day is it?” returned the expected local results. “Hey Zuno, open GitHub Desktop” woke, but the transcript was “open get a desktop” and no app matched.
+- A second live playback regression on the final bundle returned “Hey Zuno, open Notes” from Apple Intelligence. Zuno spoke it, rearmed, and recorded no wake event or voice submission from the reply.
+
+## Zuno 1.0.0 · 2026-12-12
+
+- Rebased the active app on Clover revision 6a61800f0ce7f9aa47696c81ffae052e41605138. It uses Clover's native microphone capture, wake request, Apple Speech and Whisper engines, overlay, Settings, and Python worker. The prior source remains available as a separate legacy build.
+- The reference checkout passed 39 upstream provider, dictation, and audio tests and skipped 14 with their normal environment guards. A staged-worker check resolved “GitHub”, “geethub dekstop” and “get a desktop” to GitHub Desktop and “chrime” to Google Chrome against the Mac's installed catalog.
+- Live worker verification returned “Opened GitHub Desktop” from “open geethub dekstop”. AppKit confirmed the GitHub Desktop bundle was running. The initial Voice settings showed the Zuno wake name and all three Clover speech model choices. The native Settings version field was corrected to read the signed bundle version.
+- The first hardware playback attempt armed the recognizer but did not produce a command. The Apple capture service reported a format assertion while setting the requested sample rate. The final compatibility patch lets the microphone deliver its native sample rate and uses Clover’s existing conversion in the speech path. Wake matching also checks the first two recognition alternatives for the rebranded name.
+- The final Desktop bundle verified for both arm64 and x86_64. The upstream test selection ran 53 cases with 39 passing and 14 environment skips. The packaged worker resolved the three dry-run requests while preserving its signature. Matching fixtures verified both wake phrases, name boundaries, and the Zuno-specific phonetic variants. AppKit reported the final running process as an accessory app.
+- Verified the final native Settings window displays Zuno 1.0.0, the enabled Zuno wake name, and Apple Speech, Dictation, and Whisper. Account & Access still showed both speech and microphone permissions as pending for the freshly signed binary. The acoustic retest timed out while waiting for the listener to arm, so end-to-end wake accuracy on this build remains unverified.
+
+## Zuno 1.0.1 · 2026-12-12
+
+- Restored Zuno’s original particle-ring artwork in the macOS app icon, menu bar, onboarding, Settings, and README. The Clover rendering and voice interaction remain active in the answer panel.
+- Installed the universal build at `/Applications/Zuno.app`. Both slices passed strict signature verification. The first launch with the new Zuno signing identity requested Microphone and Speech Recognition. macOS recorded both grants and the app reported that the wake listener was armed.
+- Removed the unconditional speech and microphone requests from the Clover app initializer. Zuno now asks when its wake listener is enabled, on first use of voice input, or from the permissions screen.
+- The packaged app and offline command checks passed. The upstream selection ran 53 tests, with 39 passing and 14 environment skips.
+- Installed a verification bundle with a different code directory hash and the same certificate-and-bundle-ID requirement. The wake listener armed immediately and macOS showed neither voice permission prompt. The original release bundle was then restored to Applications and armed again without prompts. The app's release executable and Info.plist match the workspace build.

@@ -1,0 +1,1354 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Clover settings. Clover.swift calls st.load({prefs, state}) and gets {do:'set', k, v} and other actions back. -->
+<style>
+  /* Clover · shared tokens (the overlay uses the same). Warm paper, ink, one green. */
+  :root {
+    --bg: #FBF8F3; --surface: #FFFFFF; --ink: #1D1B18; --ink-2: #5E5A53; --ink-3: #8F8A81; --line: rgba(29,27,24,.09);
+    --accent: #2E9E6A; --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent); --sage: #A8C3A0; --petal: #F2A7B8; --sun: #F4C76B;
+    --hint: #716B62; --accent-ink: #237A52; --warn: #A84B0C; --danger: #B8322A; --ok-text: #237A52;   /* text tokens: each ≥4.5:1 on --bg and --surface */
+    --side: color-mix(in oklab, var(--bg) 78%, transparent); --fill: color-mix(in oklab, var(--ink) 5%, transparent); --fill-2: color-mix(in oklab, var(--ink) 8%, transparent);
+    --track: color-mix(in oklab, var(--ink) 15%, transparent); --seg-on: #FFFFFF; --pop: rgba(255,255,255,.97); --tile-ink: #2F2A24;
+    --shadow: 0 0 0 .5px var(--line), 0 1px 2px rgba(29,27,24,.04), 0 3px 10px -4px rgba(29,27,24,.06);
+    --shadow-lift: 0 0 0 .5px var(--line), 0 2px 4px rgba(29,27,24,.05), 0 12px 32px -8px rgba(29,27,24,.16);
+    --ring: 0 0 0 3px color-mix(in oklab, var(--accent) 28%, transparent);
+    --ease-out: cubic-bezier(.23, 1, .32, 1); --ease: cubic-bezier(.4, 0, .2, 1);
+    --spring: linear(0, 0.119, 0.358, 0.599, 0.791, 0.921, 0.995, 1.029, 1.038, 1.034, 1.025, 1.016, 1.008, 1.003, 1, 0.999, 1);
+    --settle: linear(0, 0.109, 0.309, 0.501, 0.656, 0.77, 0.849, 0.903, 0.938, 0.961, 0.976, 0.985, 0.991, 0.994, 0.997, 0.998, 1);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #1A1917; --surface: #23221F; --ink: #F4F1EA; --ink-2: #B9B4AA; --ink-3: #85807A; --line: rgba(244,241,234,.09);
+    --accent: #4CC38A; --hint: #9A958D; --accent-ink: #4CC38A; --warn: #F0A048; --danger: #FF8A7A; --ok-text: #4CC38A;
+    --seg-on: #3A3834; --pop: rgba(43,42,38,.97); --tile-ink: #2F2A24;
+    --shadow: 0 0 0 .5px var(--line), 0 1px 2px rgba(0,0,0,.2); --shadow-lift: 0 0 0 .5px var(--line), 0 12px 32px -8px rgba(0,0,0,.5);
+  } }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; cursor: default;
+    font: 13px/1.4 system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  body { display: flex; }
+  ::selection { background: var(--accent-soft); }
+  code { font: 11.5px ui-monospace, Menlo, monospace; padding: 1px 5px; border-radius: 5px; background: var(--fill); color: var(--ink); }
+
+  /* search fields */
+  #meetingq, #askq, #dictationsearch, .search { width: 100%; height: 32px; box-sizing: border-box; background: var(--surface); color: var(--ink); border: 0; border-radius: 9px; padding: 0 12px;
+    font: 13px system-ui; box-shadow: var(--shadow); outline: none; -webkit-user-select: text; transition: box-shadow .16s var(--ease); }
+  :is(#meetingq, #askq, #dictationsearch, .search):focus { box-shadow: 0 0 0 .5px var(--line), var(--ring); }
+  :is(#meetingq, #askq, #dictationsearch, .search)::placeholder { color: var(--hint); }
+  #meetingcount { margin: 12px 4px 8px; font-size: 12px; color: var(--hint); }
+  #meetinglist { overflow: hidden; }
+  .meetingrow { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 13px 16px; cursor: pointer; transition: background-color .15s var(--ease); }
+  .meetingrow + .meetingrow { box-shadow: inset 0 .5px 0 var(--line); }
+  .meetingrow:hover { background: var(--fill); }
+  .meetingrow:focus-visible, #meetingq:focus ~ #meetinglist .meetingrow.selected { background: var(--accent-soft); outline: none; box-shadow: inset 2px 0 0 var(--accent); }   /* the row Return opens, only while you browse */
+  .meetingrow b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meetingrow small { display: block; margin: 4px 0; font-size: 12px; color: var(--hint); font-variant-numeric: tabular-nums; }
+  .meetingrow span { display: block; font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meetingdetail { animation: enter .26s var(--ease-out); }
+  #meetingdetail h1 { overflow-wrap: anywhere; margin-top: 16px; }
+  #meetingmeta { color: var(--hint); font-size: 12.5px; margin: 6px 0 16px; }
+  #meetingdetail .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #meetingdetail .tools .red { margin-left: auto; }
+  #meetingsummary, #meetingactions, #meetingnotes, #meetinganswers { white-space: pre-wrap; line-height: 1.6; overflow-wrap: anywhere; padding: 14px 16px; -webkit-user-select: text; }
+  .savedline { display: flex; gap: 14px; padding: 10px 16px; line-height: 1.55; -webkit-user-select: text; }
+  .savedline + .savedline { box-shadow: inset 0 .5px 0 var(--line); }
+  .savedline time { color: var(--hint); font-size: 11.5px; flex: none; font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .savedline div { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .savedline b { display: block; color: var(--ink-2); font-size: 11.5px; font-weight: 600; margin-bottom: 2px; }
+  #meetingmessage { font-size: 12.5px; color: var(--ink-2); margin: 12px 0; }
+  #askq { margin-bottom: 8px; } #asklist { max-height: 320px; overflow-y: auto; }
+  #asklist .t span { -webkit-user-select: text; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+
+  /* one status line for the window: rises in, snaps away */
+  #notice { position: fixed; bottom: 18px; left: 200px; right: 0; margin: 0 auto; width: fit-content; max-width: 440px; display: flex; align-items: center; gap: 12px; z-index: 5;
+    padding: 7px 7px 7px 14px; border-radius: 12px; background: var(--pop); box-shadow: var(--shadow-lift); font-size: 12.5px; animation: toast .28s var(--spring); }
+  #notice .btn { height: 26px; }
+  @keyframes toast { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important;transition:none!important; } }
+  body.reduce * { animation:none!important;transition:none!important; }
+
+  /* sidebar: quiet, warm, the page you're on sits on a card */
+  nav { width: 200px; flex: none; padding: 46px 10px 14px; box-sizing: border-box; background: var(--side);
+    box-shadow: inset -.5px 0 0 var(--line); display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
+  nav > * { flex-shrink: 0; }   /* a short window scrolls the sidebar instead of squashing it */
+  .me { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; }
+  .me .mark { width: 30px; height: 30px; flex: none; transition: transform .5s var(--spring); }
+  @media (hover: hover) and (pointer: fine) { .me:hover .mark { transform: rotate(-10deg); } }
+  .me b { display: block; font: 600 14px system-ui; letter-spacing: -.01em; } .me span { color: var(--hint); font-size: 11.5px; }
+  .me span em { font-style: normal; color: var(--ink-2); font-weight: 500; }
+  svg.mark { display: block; overflow: visible; }
+  nav button { all: unset; flex-shrink: 0; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 9px;
+    font-size: 13px; color: var(--ink); transition: background-color .16s var(--ease), box-shadow .16s var(--ease), transform .16s var(--ease-out); }
+  nav button:active { transform: scale(.98); }
+  nav button:hover { background: var(--fill); }
+  nav button.on { background: var(--surface); box-shadow: var(--shadow); font-weight: 500; }
+  nav button:focus-visible { outline: none; box-shadow: var(--ring); }
+  .ni { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 .5px rgba(29,27,24,.08); }
+  .ni svg { width: 14px; height: 14px; fill: none; stroke: var(--tile-ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) { .ni { filter: saturate(.85) brightness(.9); } }
+  nav .spacer { flex: 1; }
+  #feedbacknav { color: var(--ink-2); gap: 6px; } #feedbacknav .out { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #dictationnav { margin-bottom: 10px; } #agentsnav .count { margin-left: auto; font-size: 11.5px; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+  nav .ver { color: var(--hint); font-size: 11.5px; padding: 4px 8px 0; }
+
+  /* content: one centered column, generous air */
+  main { flex: 1; overflow-y: auto; padding: 40px 36px 48px; box-sizing: border-box; background: var(--bg); }
+  section { display: none; max-width: 580px; margin: 0 auto; }
+  section.on { display: block; animation: enter .24s var(--ease-out); }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+  /* a two-finger swipe turns the page: the next section comes in from the side the fingers came from, as the old one left */
+  section.on.from-next { animation: from-next .32s var(--ease-out); } section.on.from-prev { animation: from-prev .32s var(--ease-out); }
+  @keyframes from-next { from { opacity: 0; transform: translateX(28px); } }
+  @keyframes from-prev { from { opacity: 0; transform: translateX(-28px); } }
+  h1 { font: 600 22px/1.2 system-ui; letter-spacing: -.018em; margin: 0 0 4px; }
+  h1:has(> .ni) { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }   /* the page's sidebar icon, larger, beside its title */
+  h1 .ni { width: 30px; height: 30px; border-radius: 9px; } h1 .ni svg { width: 18px; height: 18px; }
+  p.lede { color: var(--ink-2); margin: 0 0 24px; line-height: 1.5; font-size: 13px; }
+  h3 { font: 600 12.5px system-ui; letter-spacing: -.003em; color: var(--ink-2); margin: 28px 4px 8px; }
+
+  .group { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); }
+  div.group { overflow: hidden; }   /* a hovered first or last row keeps the card's round corners */
+  .group:has(> .empty:only-child) { background: none; box-shadow: none; }   /* an empty list is a quiet line, not a box */
+  .group > .empty:only-child { padding: 2px 4px 0; font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 9px 16px; box-sizing: border-box; }
+  .row.now { background: var(--accent-soft); } .row.now .btn { pointer-events: none; opacity: .5; }
+  .row { transition: opacity .2s var(--ease), background-color .15s var(--ease); } .row.dim { opacity: .45; }
+  .row:has(> .x):hover { background: var(--fill); }   /* list items with actions */
+  .row + .row { box-shadow: inset 0 .5px 0 var(--line); }
+  .row .t { flex: 1; min-width: 0; } .row .t b { display: block; font-weight: 500; }
+  .row .t span { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+  .info { display: inline-grid; place-items: center; width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; border-radius: 50%; color: var(--hint);
+    box-shadow: inset 0 0 0 1px currentColor; font: 600 8px/1 system-ui; font-style: normal; cursor: help; }   /* the rare detail, on hover */
+
+  /* switch: the knob springs across; it stretches under your finger */
+  .sw { position: relative; width: 38px; height: 22px; flex: none; }
+  .sw input { appearance: none; margin: 0; width: 100%; height: 100%; border-radius: 11px; background: var(--track);
+    transition: background-color .2s var(--ease); cursor: pointer; }
+  .sw input:checked { background: var(--accent); }
+  .sw input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; transform-origin: left center;
+    box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.04); transition: transform .32s var(--spring); }
+  .sw input:checked::after { transform: translateX(16px); transform-origin: right center; }
+  .sw input:active::after { transform: scaleX(1.2); } .sw input:checked:active::after { transform: translateX(16px) scaleX(1.2); }
+  .sw input:focus-visible { outline: none; box-shadow: var(--ring); }
+
+  /* segmented */
+  .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--fill-2); flex: none; }
+  .seg button { all: unset; padding: 4px 12px; border-radius: 7px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+    transition: background-color .16s var(--ease), box-shadow .16s var(--ease), color .16s var(--ease), transform .16s var(--ease-out); }
+  .seg button:active { transform: scale(.96); }
+  .seg button.on { background: var(--seg-on); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(29,27,24,.1), 0 0 0 .5px var(--line); }
+  .seg button:focus-visible { outline: none; box-shadow: var(--ring); }
+  .seg button:disabled { opacity: .4; pointer-events: none; }
+  .shortcut + .group { margin-top: 12px; }
+
+  /* AI provider: three cards, like System Settings' appearance picker */
+  .seg.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0; background: none; }
+  .seg.cards button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 14px 12px; border-radius: 12px; background: var(--surface);
+    box-shadow: var(--shadow); min-width: 0; color: var(--ink); transition: box-shadow .2s var(--ease), transform .16s var(--ease-out); }
+  .seg.cards button .ni { margin-bottom: 10px; width: 28px; height: 28px; border-radius: 8px; } .seg.cards button .ni svg { width: 16px; height: 16px; }
+  .seg.cards button b { font-weight: 600; font-size: 13px; } .seg.cards button small { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .seg.cards button::after { content: ""; position: absolute; top: 12px; right: 12px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--track);
+    transition: box-shadow .22s var(--ease); }
+  .seg.cards button.on { box-shadow: 0 0 0 1.5px var(--accent), 0 4px 16px -6px color-mix(in oklab, var(--accent) 40%, transparent); }
+  .seg.cards button.on::after { box-shadow: inset 0 0 0 5px var(--accent); }
+  @media (hover: hover) and (pointer: fine) { .seg.cards button:not(.on):hover { box-shadow: 0 0 0 .5px var(--line), 0 2px 4px rgba(29,27,24,.06), 0 8px 20px -10px rgba(29,27,24,.18); } }
+  #clientwhy { margin: 10px 4px 0; }
+  #direct:not([hidden]), #agy:not([hidden]), [data-pv]:not([hidden]) { animation: enter .26s var(--ease-out); }
+
+  /* API key → provider: a grouped list of every service, two columns */
+  .seg.picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+  .seg.picker button { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 8px; border-radius: 8px; color: var(--ink); }
+  .seg.picker button .mono { width: 24px; height: 24px; flex: none; border-radius: 7px; display: grid; place-items: center; font: 650 11px system-ui; color: var(--tile-ink); background: var(--t); letter-spacing: -.02em; }
+  .seg.picker button span { min-width: 0; display: grid; } .seg.picker button b { font-weight: 500; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg.picker button small { font-size: 11px; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg.picker button:hover { background: var(--fill); }
+  .seg.picker button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent); font-weight: 400; }
+  .seg.picker button.on b { font-weight: 600; }
+  #provwhy { margin: 10px 4px 0; }
+  .row.key:hover { background: none; } .row .field.wide { flex: 0 0 min(230px, 44%); text-align: left; }
+  .row.key .field { flex: 0 0 min(210px, 40%); text-align: left; }
+  .field.pf, #agyModel, #apiBase, #apiKey, #apiModel, #agentApiModel, .row .field[data-k=wakeWordName] { height: 28px; padding: 0 10px; border-radius: 7px; background: var(--fill); text-align: left; box-sizing: border-box; flex: 0 0 min(230px, 44%); }
+  .row > .x.eye { opacity: 1; transform: none; color: var(--hint); margin-left: -8px; }
+  .row > .x.eye:hover { color: var(--ink); background: var(--fill); }
+  #provstatus .dot { width: 7px; height: 7px; } #provstatus .dot.bad { background: var(--danger); }
+  #provnote.ok { color: var(--ok-text); } #provnote.bad { color: var(--danger); } #provnote.wait { animation: blink 1.4s ease-in-out infinite; }
+  #provconn { box-shadow: inset 0 .5px 0 var(--line); }
+
+  /* Account → Safety: how much Clover asks before it acts */
+  .modes { padding: 4px 0; }
+  .mode { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 10px 16px; cursor: pointer; transition: background-color .15s var(--ease); }
+  .mode + .mode { box-shadow: inset 0 .5px 0 var(--line); }
+  .mode:hover { background: var(--fill); } .mode:focus-visible { background: var(--fill); box-shadow: inset 2px 0 0 var(--accent); }
+  .mode .radio { position: relative; width: 16px; height: 16px; margin-top: 1px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--track); transition: box-shadow .2s var(--ease); }
+  .mode .radio::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #fff; opacity: 0; transform: scale(.4); transition: opacity .16s var(--ease), transform .3s var(--spring); }
+  .mode[aria-checked="true"] .radio { box-shadow: inset 0 0 0 8px var(--accent); }
+  .mode[aria-checked="true"] .radio::after { opacity: 1; transform: none; }
+  .mode b { display: block; font-weight: 500; } .mode span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+  .mode[data-v=bypass][aria-checked="true"] b { color: var(--warn); }
+  /* the confirm sheet: drops out of the Bypass row, origin at its top */
+  #bypassconfirm { margin-top: 10px; padding: 14px 16px; border-radius: 12px; background: var(--surface); transform-origin: top center;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--warn) 40%, transparent), 0 8px 24px -10px rgba(29,27,24,.25); animation: sheet .28s var(--spring); }
+  #bypassconfirm b { display: flex; align-items: center; gap: 8px; font-weight: 600; } #bypassconfirm b svg { width: 16px; height: 16px; color: var(--warn); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #bypassconfirm p { margin: 6px 0 12px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+  #bypassconfirm .acts { display: flex; justify-content: flex-end; gap: 8px; }
+  @keyframes sheet { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+
+  /* sound previews: little pills that nod when they play */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .chip { all: unset; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px 0 9px; border-radius: 13px; font-size: 12px; font-weight: 500; cursor: pointer;
+    color: var(--ink); background: var(--fill); transition: background-color .16s var(--ease), transform .16s var(--ease-out); }
+  .chip:hover { background: var(--fill-2); } .chip:active { transform: scale(.95); } .chip:focus-visible { box-shadow: var(--ring); }
+  .chip svg { width: 10px; height: 10px; fill: currentColor; color: var(--accent-ink); }
+  .chip.play { animation: nod .4s var(--spring); background: var(--accent-soft); }
+  @keyframes nod { 35% { transform: scale(1.06); } }
+
+  select { font: 13px system-ui; color: var(--ink); background: var(--fill); border: 0; border-radius: 7px; padding: 4px 8px; height: 28px; outline: none; }
+  select:focus-visible { box-shadow: var(--ring); }
+  input[type=range] { width: 150px; accent-color: var(--accent); }
+  .val { width: 44px; text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+  /* the shortcut: big keycaps, one button to record a new one */
+  .shortcut { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 16px 20px; border-radius: 14px;
+    background: var(--surface); box-shadow: var(--shadow); transition: box-shadow .25s var(--ease); }
+  .shortcut.rec { box-shadow: 0 0 0 1.5px var(--accent), var(--ring); }
+  .caps { display: flex; gap: 7px; min-height: 42px; align-items: center; }
+  .caps .cap { min-width: 42px; height: 42px; font-size: 16px; border-radius: 10px; padding: 0 12px; }
+  .caps .cap.wide { min-width: 100px; font-size: 14px; }
+  .caps .hint { color: var(--ink-2); font-size: 14px; animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .45; } }
+  .shortcut .acts { display: flex; gap: 8px; align-items: center; }
+  .shortcut small { color: var(--ink-2); font-size: 12px; } .shortcut small.warn, .shortcut small.taken { color: var(--warn); }
+  .cap { min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 6px; display: grid; place-items: center; font-style: normal;
+    font: 500 12px system-ui; background: var(--surface); color: var(--ink);
+    box-shadow: 0 0 0 .5px rgba(29,27,24,.14), 0 1.5px 0 rgba(29,27,24,.12), 0 2px 6px -2px rgba(29,27,24,.1); }
+  @media (prefers-color-scheme: dark) { .cap { background: #34322E; box-shadow: 0 0 0 .5px rgba(0,0,0,.5), 0 1.5px 0 rgba(0,0,0,.5); } }
+  /* a second shortcut in a row: a field that records like the big one, with its own clear button */
+  .keyfield { position: relative; flex: none; }
+  .kf { all: unset; box-sizing: border-box; min-width: 140px; height: 28px; padding: 0 10px; border-radius: 8px; display: flex; gap: 4px;
+    align-items: center; justify-content: center; font-size: 12.5px; font-weight: 500; color: var(--accent-ink); cursor: pointer;
+    background: var(--fill); transition: box-shadow .2s var(--ease); }
+  .kf.set { padding-right: 30px; } .kf .cap { min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; border-radius: 5px; }
+  .kf.rec { color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--accent), var(--ring); }
+  .kf.rec > span { animation: blink 1.4s ease-in-out infinite; } .kf.bad { box-shadow: inset 0 0 0 1.5px var(--warn); }
+  .kf:focus-visible { box-shadow: var(--ring); }
+  .keyfield .x { position: absolute; right: 4px; top: 3px; }
+  .row .t span.warn, .row .t span.taken { color: var(--warn); }
+
+  /* buttons: quiet surfaces; the one primary action is ink */
+  .btn { all: unset; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; flex: none; cursor: pointer;
+    color: var(--ink); background: var(--surface); box-shadow: 0 0 0 .5px rgba(29,27,24,.14), 0 1px 2px rgba(29,27,24,.06);
+    transition: background-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease-out); }
+  @media (prefers-color-scheme: dark) { .btn { background: #34322E; box-shadow: 0 0 0 .5px rgba(244,241,234,.1), 0 1px 2px rgba(0,0,0,.3); } }
+  .btn:hover { background: color-mix(in oklab, var(--surface) 94%, var(--ink)); } .btn:active { transform: scale(.97); }
+  .btn.blue { background: var(--ink); color: var(--bg); box-shadow: 0 1px 2px rgba(29,27,24,.18); }
+  .btn.blue:hover { background: color-mix(in oklab, var(--ink) 88%, var(--bg)); }
+  .btn.red { color: var(--danger); }
+  .btn.warn { background: var(--warn); color: #fff; box-shadow: none; } @media (prefers-color-scheme: dark) { .btn.warn { color: #1A1917; } }
+  .btn:focus-visible { box-shadow: var(--ring); }
+  .btn svg { width: 13px; height: 13px; fill: currentColor; }
+
+  /* usage */
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .stat { grid-column: span 2; } .stat:nth-child(n+4) { grid-column: span 3; }   /* three totals, then the two averages fill the row */
+  .stat { background: var(--surface); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); animation: enter .3s var(--ease-out) backwards; }
+  .stat:nth-child(2) { animation-delay: .04s; } .stat:nth-child(3) { animation-delay: .08s; } .stat:nth-child(4) { animation-delay: .12s; } .stat:nth-child(5) { animation-delay: .16s; }
+  .stat small, .dstats small { color: var(--ink-2); font-size: 12px; font-weight: 500; }
+  .stat b, .dstats b { display: block; font: 600 22px system-ui; letter-spacing: -.02em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .stat span, .dstats span { color: var(--hint); font-size: 12px; }
+  /* dictation: one card, four numbers split by hairlines */
+  .dstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dstats > div { padding: 14px 16px 13px; min-width: 0; }
+  .dstats > div + div { box-shadow: inset .5px 0 0 var(--line); }
+  .dstats b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 800px) { .dstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* a narrow window: two by two */
+    .dstats > div:nth-child(3) { box-shadow: inset 0 .5px 0 var(--line); } .dstats > div:nth-child(4) { box-shadow: inset .5px .5px 0 var(--line); } }
+
+  /* memory */
+  .rule { display: flex; align-items: center; gap: 10px; }
+  .rule .t { color: var(--ink); }
+  .rule .field { text-align: left; }
+  /* a receipt in the box opened Settings here: the item glows once, then settles */
+  .flash { animation: flash 2.2s var(--ease) .35s backwards; }
+  @keyframes flash { 0%, 35% { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); } }
+  .x { all: unset; width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; color: var(--hint); font-size: 15px; cursor: pointer; }
+  .x:hover { background: var(--fill); color: var(--danger); }
+  .x:focus-visible, h3 .all:focus-visible { box-shadow: var(--ring); }
+  /* a list row's actions: quiet icons at the far right, shown on hover or keyboard focus */
+  .row > .x { width: 26px; height: 26px; border-radius: 7px; cursor: pointer; opacity: 0; transform: translateX(4px);
+    transition: opacity .16s var(--ease), transform .22s var(--ease-out), background-color .15s, color .15s; }
+  .row:hover > .x, .row:focus-within > .x, .row > .x.save { opacity: 1; transform: none; }
+  .row > .x + .x { margin-left: -10px; }
+  .x svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .x.copy:hover, .x.save:hover { color: var(--accent-ink); } .x.save { color: var(--accent-ink); }
+  .add { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 16px; box-shadow: inset 0 .5px 0 var(--line); }
+  .add:first-child { box-shadow: none; }
+  .add input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: 7px; font: 13px system-ui; color: var(--ink); background: var(--fill); border: 0; outline: 0; }
+  .add input::placeholder { color: var(--hint); }
+  /* history: the text gets the whole row; time and app sit small above it; actions float over the right end */
+  .hist { position: relative; align-items: flex-start; padding: 11px 16px 12px; }
+  .hist .t small { display: block; color: var(--hint); font-size: 11.5px; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .hist .t > span { color: var(--ink); font-size: 13px; line-height: 1.5; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .hist details { margin-top: 6px; font-size: 12px; color: var(--hint); } .hist details summary { cursor: pointer; }
+  .hist details span { display: block; margin-top: 3px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .hist > .x { position: absolute; top: 7px; right: 10px; background: var(--surface); box-shadow: -10px 0 10px -2px var(--surface); }
+  .hist > .x.copy { right: 36px; margin: 0; }
+  .hist:hover > .x { background: color-mix(in oklab, var(--surface) 95%, var(--ink)); box-shadow: -10px 0 10px -2px color-mix(in oklab, var(--surface) 95%, var(--ink)); }
+  .hist:hover { background: color-mix(in oklab, var(--surface) 95%, var(--ink)); }
+  #dictationwords > .row:first-child { box-shadow: inset 0 .5px 0 var(--line); }
+  #dictationwords .field { text-align: left; }
+  #dictationhistory { max-height: 440px; overflow-y: auto; }
+  #dictationsearch { margin-bottom: 8px; } #dictationhistory + .group { margin-top: 12px; }
+  h3 #dictationclear { color: var(--hint); } h3 #dictationclear:hover { color: var(--danger); } h3 .all:disabled { visibility: hidden; }
+  .field:focus, .add input:focus { box-shadow: var(--ring); border-radius: 7px; }
+  .app:hover, .seg:not(.cards) button:not(.on):hover { background: var(--fill); }
+  .empty { padding: 14px 16px; color: var(--hint); }
+  .field { flex: 1; font: 13px system-ui; color: var(--ink); background: transparent; border: 0; outline: 0; text-align: right; min-width: 0; -webkit-user-select: text; transition: box-shadow .16s var(--ease); }
+  .field::placeholder, textarea::placeholder { color: var(--hint); }
+  textarea.field { text-align: left; resize: none; height: 56px; line-height: 1.4; padding: 0; font: 13px system-ui; }
+  .count { color: var(--hint); font-size: 11.5px; font-variant-numeric: tabular-nums; flex: none; }
+  .profile-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 28px 4px 8px; }
+  .profile-head h3 { margin: 0; }
+  .profile-category { overflow: hidden; }
+  .profile-category + .profile-category { box-shadow: inset 0 .5px 0 var(--line); }
+  .profile-category summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px; cursor: pointer; transition: background-color .15s var(--ease); }
+  .profile-category summary:hover { background: var(--fill); }
+  .profile-category summary::-webkit-details-marker { display: none; }
+  .profile-category summary::before { content: ""; width: 6px; height: 6px; margin: 0 4px 0 1px; border: solid var(--hint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .22s var(--ease-out); }
+  .profile-category[open] summary::before { transform: rotate(45deg); }
+  .profile-category[open] > :not(summary) { animation: enter .22s var(--ease-out); }
+  .profile-category summary:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+  .profile-category summary b { flex: 1; font-weight: 500; }
+  .profile-category summary span { color: var(--hint); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .profile-fact { gap: 8px; padding-left: 38px; }
+  .profile-fact .field { text-align: left; }
+  .source-pill { color: var(--ink-2); background: var(--fill); border-radius: 9px; padding: 2px 8px; font-size: 11px; white-space: nowrap; }
+  .profile-add { margin-left: 22px; }
+  .profile-sources { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 4px 0; }
+  #profileStatus { color: var(--hint); font-size: 12px; line-height: 1.4; } #profileStatus:not(:empty) { margin-top: 6px; } #profileStatus .btn { margin: 6px 0 0; }
+
+  .status { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--accent); flex: none; }
+  .dot.bad { background: var(--sun); }
+  .wacts { display: flex; gap: 8px; flex: none; } #wtext.wait { animation: blink 1.4s ease-in-out infinite; }
+
+  [hidden] { display: none !important; }   /* .btn's all: unset would undo it */
+
+  /* apps */
+  .appbar { display: flex; gap: 8px; margin-bottom: 4px; position: sticky; top: -40px; padding: 8px 0; z-index: 1; background: var(--bg); }
+  .appbar .btn { height: 32px; } .appbar .seg { align-self: center; }
+  .btn.stop { background: var(--danger); color: #fff; } .btn:disabled { opacity: .45; pointer-events: none; }
+  h3 .all { all: unset; float: right; color: var(--accent-ink); font-weight: 500; font-size: 12px; cursor: pointer; }
+  .app { min-height: 48px; cursor: pointer; } .app img { width: 30px; height: 30px; flex: none; }
+  .app .t b { font-weight: 400; }
+  .ck { appearance: none; margin: 0; width: 20px; height: 20px; border-radius: 50%; flex: none; cursor: pointer;
+    box-shadow: inset 0 0 0 1.5px var(--track); transition: background-color .15s var(--ease), box-shadow .15s var(--ease), transform .25s var(--spring); }
+  .ck:checked { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px; box-shadow: none; }
+  .ck:active { transform: scale(.9); }
+  .ck:focus-visible { outline: none; box-shadow: var(--ring); }
+  .pill { font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 10px; flex: none; }
+  .pill.ok { color: var(--ok-text); background: var(--accent-soft); }
+  .pill.no { color: var(--warn); background: color-mix(in oklab, var(--warn) 12%, transparent); cursor: pointer; }
+  .pill.wait { color: var(--ink-2); background: var(--fill); animation: blink 1.2s ease-in-out infinite; }
+  p.note { color: var(--hint); font-size: 12px; line-height: 1.5; margin: 10px 4px 0; }
+  p.note a { color: var(--accent-ink); cursor: pointer; }
+
+  .about { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 0 6px; }
+  .about .mark { width: 76px; height: 76px; margin-bottom: 14px; }
+  #about.on .about .mark { animation: bloom .7s var(--spring) both; }
+  @keyframes bloom { from { transform: scale(.82) rotate(-18deg); opacity: 0; } }
+  .about h1 { margin: 0; font-size: 26px; } .about p { color: var(--ink-2); margin: 4px 0 0; }
+  .about .by { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+  .about .by b { color: var(--ink); font-weight: 600; }
+  #aboutver { font-size: 12px; color: var(--hint); font-variant-numeric: tabular-nums; }
+  .made { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--hint); font-size: 12px; margin: 26px 0 4px; }
+  .made svg { width: 14px; height: 14px; }
+  #feedbacktext { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: 13px/1.5 system-ui; color: var(--ink); background: var(--surface); border: 0; padding: 14px 16px; margin: 14px 0 0; outline: none; -webkit-user-select: text; transition: box-shadow .16s var(--ease); }
+  #feedbacktext:focus { box-shadow: 0 0 0 .5px var(--line), var(--ring); }
+  #feedbackbody { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, Menlo, monospace; color: var(--ink-2); padding: 14px 16px; margin: 14px 0; -webkit-user-select: text; }
+  .meeting-prep { margin: 0 0 6px; } .meeting-prep .row { gap: 8px; } .meeting-prep .t { margin-right: 6px; }
+  .meeting-controls { margin: 0; }
+  .meeting-controls summary { color: var(--ink-2); cursor: pointer; padding: 10px 4px; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 9px; }
+  .meeting-controls summary::-webkit-details-marker { display: none; }
+  .meeting-controls summary::before { content: ""; width: 6px; height: 6px; border: solid var(--hint); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .22s var(--ease-out); }
+  .meeting-controls[open] summary::before { transform: rotate(45deg); }
+  .meeting-controls[open] .group { animation: enter .22s var(--ease-out); }
+  .meeting-controls summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 6px; }
+  #dictation .field { text-align: left; }
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="hyleaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5DBB8A"/><stop offset="1" stop-color="#2E9E6A"/></linearGradient>
+  <symbol id="clover" viewBox="-24 -24 48 48">   <!-- Hackyard's four-leaf clover: four heart leaves, a stem, a petal-pink heart -->
+    <path d="M2 4Q8 13 5 22" fill="none" stroke="#237A52" stroke-width="2.8" stroke-linecap="round"/>
+    <g fill="url(#hyleaf)"><path id="leaf" transform="rotate(-45)" d="M0-1.5C-3-6-12.5-7.5-11.5-14.5C-10.5-21-3-21.5 0-16.5C3-21.5 10.5-21 11.5-14.5C12.5-7.5 3-6 0-1.5Z"/>
+      <use href="#leaf" transform="rotate(90)"/><use href="#leaf" transform="rotate(180)"/><use href="#leaf" transform="rotate(270)"/></g>
+    <circle r="2.8" fill="#F2A7B8"/>
+  </symbol></defs></svg>
+<nav>
+  <div class="me"><svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#clover" width="48" height="48"/></svg><div><b>Clover</b><span>by <em>Hackyard</em></span></div></div>
+  <button id="agentsnav" aria-label="Open Agents"><i class="ni" style="background:#CFE3E6"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="13" height="12" rx="2.5"/><path d="M8 4.5h9.5A2.5 2.5 0 0 1 20 7v9"/></svg></i>Agents<span class="count" id="agentcount"></span></button>
+  <button data-s="dictation" id="dictationnav"><i class="ni" style="background:#F3CFC6"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M8 21h8"/></svg></i>Dictation</button>
+  <button data-s="general" class="on" aria-current="page"><i class="ni" style="background:#DDD7CC"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></i>General</button>
+  <button data-s="brain"><i class="ni" style="background:#CFE0C3"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg></i>Intelligence</button>
+  <button data-s="memory"><i class="ni" style="background:#F4DFAE"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></i>Memory</button>
+  <button data-s="meetings"><i class="ni" style="background:#DAD7EE"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h7"/></svg></i>Meetings</button>
+  <button data-s="usage"><i class="ni" style="background:#C8E3D3"><svg viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></i>Usage</button>
+  <button data-s="account"><i class="ni" style="background:#CFDDEC"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></i>Account &amp; Access</button>
+  <button data-s="about"><i class="ni" style="background:#ECD5E3"><svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg></i>About &amp; Updates</button>
+  <div class="spacer"></div>
+  <button data-s="feedback" id="feedbacknav">Report feedback<svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8M9.5 8H16v6.5"/></svg></button>
+  <div class="ver" id="ver"></div>
+</nav>
+
+<main>
+  <section id="dictation">
+    <h1>Dictation</h1>
+    <p class="lede">Your voice, in any text field.</p>
+    <div class="group dstats" id="dictationstats" role="group" aria-label="Dictation stats">
+      <div><small>Today</small><b id="dstoday">0</b><span>words</span></div>
+      <div><small>All time</small><b id="dsall">0</b><span>words</span></div>
+      <div title="Typing at 40 words per minute, minus speaking time"><small>Time saved</small><b id="dssaved">0</b><span id="dssavedunit">minutes</span></div>
+      <div><small>Sessions</small><b id="dssessions">0</b><span>dictations</span></div>
+    </div>
+    <h3>Dictate anywhere</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b id="dictatelabel">Dictation shortcut</b><span id="dictatehint"></span></div><div class="keyfield"><button class="kf" id="dictatechange" aria-labelledby="dictatelabel" aria-describedby="dictatehint"></button><button class="x" id="dictateclear" aria-label="Clear dictation shortcut">×</button></div></div>
+      <div class="row" id="globefix" hidden><div class="t"><b>Set Press 🌐 key to Do Nothing</b></div><button class="btn" data-do="globeKey">Open Keyboard Settings</button></div>
+      <div class="row"><div class="t"><b>Dictated text</b><span id="dictatemodehint">Clean up drops fillers, fixes misheard words.</span></div><div class="seg" data-k="dictateMode"><button data-v="verbatim">Verbatim</button><button data-v="cleanup">Clean up</button></div></div>
+    </div>
+    <h3>Dictionary</h3>
+    <div class="group">
+      <form id="dictationadd" class="add"><input id="dictationword" maxlength="80" placeholder="Add a word or phrase" aria-label="New dictionary word" required><button class="btn blue">Add Word</button></form>
+      <div id="dictationwords"></div>
+    </div>
+    <p class="note" id="dictationnote">Names, slang and product names.</p>
+    <h3>History<button class="all" id="dictationclear">Clear All…</button></h3>
+    <input id="dictationsearch" type="search" placeholder="Search dictations" aria-label="Search dictation history" autocomplete="off">
+    <div class="group" id="dictationhistory" role="list" aria-label="Dictation history"></div>
+    <div class="group"><div class="row"><div class="t"><b>Save dictation history</b><span>Only on this Mac. <i class="info" title="Last 500 dictations, up to 30 days. Turning off keeps what’s saved.">i</i></span></div><label class="sw"><input type="checkbox" data-k="dictateHistory" aria-label="Save dictation history"></label></div></div>
+  </section>
+  <section id="general" class="on">
+    <h1>General</h1>
+    <p class="lede">Your shortcut. Your way to talk.</p>
+    <h3>Shortcut</h3>
+    <div class="shortcut" id="shortcut">
+      <div class="caps" id="caps" aria-live="polite"></div>
+      <small id="schint">Hold it, talk, let go.</small>
+      <div class="acts"><button class="btn blue" id="change">Change Shortcut</button><button class="btn" data-do="resetHotkey" id="reset">Use Default</button></div>
+    </div>
+    <div class="group">
+      <div class="row"><div class="t"><b>Shortcut opens</b></div><div class="seg" data-k="input"><button data-v="voice">Voice</button><button data-v="type">Typing</button></div></div>
+      <div class="row"><div class="t"><b id="talklabel">Shortcut behavior</b><span id="talkhint">Esc cancels.</span></div><div class="seg" data-k="talkMode" role="group" aria-labelledby="talklabel"><button data-v="hold">Hold to talk</button><button data-v="toggle">Press to toggle</button></div></div>
+    </div>
+    <h3>Hands-free</h3>
+    <div class="group" id="handsfree">
+      <div class="row"><div class="t"><b>Wake word</b><span>Say it to start. Listens on this Mac only.</span></div><input class="field" style="flex:0 0 110px" data-k="wakeWordName" maxlength="40" placeholder="Clover" spellcheck="false" aria-label="Wake word to say"><label class="sw"><input type="checkbox" data-k="wakeWord"></label></div>
+      <div class="row hf"><div class="t"><b>Read answers aloud in hands-free chats</b><span>So you never have to look.</span></div><label class="sw"><input type="checkbox" data-k="handsFreeSpeak"></label></div>
+      <div class="row hf"><div class="t"><b>Voice commands</b><span>Say “stop”, “cancel”, “copy that”, “say that again”. “Thanks Clover” ends.</span></div><label class="sw"><input type="checkbox" data-k="voiceCommands" aria-label="Voice commands"></label></div>
+      <div class="row hf"><div class="t"><b>Chime when Clover is listening again</b><span>A soft cue after each answer.</span></div><label class="sw"><input type="checkbox" data-k="handsFreeChime"></label></div>
+    </div>
+    <h3>Dictation</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Microphone</b></div><select data-k="microphone"></select></div>
+      <div class="row"><div class="t"><b>Speech model</b><span>Speech is best for most people. All stay on this Mac. <i class="info" title="Speech: free, English (US), on this Mac. Dictation: the model your keyboard’s mic uses. Whisper: free, any language, runs whisper.cpp on this Mac.">i</i></span></div><div class="seg" data-k="speechModel"><button data-v="speech">Speech</button><button data-v="dictation">Dictation</button><button data-v="whisper">Whisper</button></div></div>
+      <div class="row" data-w hidden><div class="t"><b>Whisper model</b><span>Bigger is slower and more accurate. <i class="info" title="Turbo: fast, very close to Large. Large v3: most accurate, slower. Small: lightest, least accurate. Downloaded once, then runs offline.">i</i></span></div><select data-k="whisperModel"><option value="turbo">Turbo · 574 MB</option><option value="large">Large v3 · 1.1 GB</option><option value="small">Small · 190 MB</option></select></div>
+      <div class="row" data-w hidden><div class="t"><b>Language</b><span>Auto-detect works for most people.</span></div><select data-k="whisperLanguage"><option value="auto">Auto-detect</option><option value="en">English</option><option value="id">Indonesian</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="pt">Portuguese</option><option value="it">Italian</option><option value="nl">Dutch</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="hi">Hindi</option><option value="ar">Arabic</option><option value="ru">Russian</option><option value="tr">Turkish</option><option value="vi">Vietnamese</option><option value="th">Thai</option><option value="pl">Polish</option><option value="sv">Swedish</option><option value="uk">Ukrainian</option></select></div>
+      <div class="row" data-w hidden><div class="t"><b>Whisper status</b><span class="status"><i class="dot bad" id="wdot"></i><span id="wtext" role="status" aria-live="polite">Checking…</span></span></div><div class="wacts"><button class="btn" id="winstall" hidden>Install</button><button class="btn blue" id="wdownload" hidden>Download</button><button class="btn" id="wcancel" hidden>Cancel</button><button class="btn red" id="wdelete" hidden>Delete</button></div></div>
+    </div>
+    <h3>Sounds</h3>
+    <div class="group" id="sounds">
+      <div class="row"><div class="t"><b>Sound pack</b><span id="packwhy">Little chirps and pips, made for Clover.</span></div><div class="seg" data-k="soundPack"><button data-v="clover">Clover</button><button data-v="classic">Classic</button><button data-v="off">Off</button></div></div>
+      <div class="row" id="volrow"><div class="t"><b>Volume</b></div><input type="range" min="0" max="0.5" step="0.02" data-k="volume"><span class="val" id="volv"></span></div>
+      <div class="row" id="previewrow"><div class="t"><b>Preview</b><span>Tap one to hear it.</span></div><div class="chips" id="previews" role="group" aria-label="Preview sounds"></div></div>
+    </div>
+    <h3>Answers</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Show answers</b><span>Word by word as Clover writes, or all at the end.</span></div><div class="seg" data-k="showAnswers"><button data-v="stream">As they arrive</button><button data-v="once">All at once</button></div></div>
+      <div class="row"><div class="t"><b>Read answers aloud</b><span>Esc stops it.</span></div><label class="sw"><input type="checkbox" data-k="speak"></label></div>
+      <div class="row"><div class="t"><b>Draw on screen to show you</b><span>Esc clears. To mark a spot yourself, use Point at your screen.</span></div><label class="sw"><input type="checkbox" data-k="draw" aria-label="Draw on screen to show you"></label></div>
+    </div>
+    <h3>Gestures</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Trackpad gestures</b><span>Swipe, pinch, pull and force click.</span></div><label class="sw"><input type="checkbox" data-k="gestures" aria-label="Trackpad gestures"></label></div>
+    </div>
+    <h3>Clover</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Open at login</b></div><label class="sw"><input type="checkbox" data-k="login"></label></div>
+      <div class="row"><div class="t"><b>Pause Clover</b></div><label class="sw"><input type="checkbox" data-k="paused"></label></div>
+      <div class="row"><div class="t"><b>Show in menu bar</b><span>Hidden? Open it from Spotlight.</span></div><label class="sw"><input type="checkbox" data-k="menuIcon"></label></div>
+      <div class="row"><div class="t"><b>Quit Clover</b><span>Reopen it from Spotlight.</span></div><button class="btn red" data-do="quit">Quit</button></div>
+    </div>
+    <h3>Scheduled routines</h3>
+    <div class="group" id="routines"></div>
+  </section>
+
+  <section id="brain">
+    <h1>Intelligence</h1>
+    <p class="lede" id="brainlede">Clover thinks with Claude, on your Claude plan.</p>
+    <h3>AI provider</h3>
+    <div class="seg cards" data-k="client" aria-label="AI provider">
+      <button data-v="claude"><i class="ni" style="background:#CFE0C3" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg></i><b>Claude Code</b><small>Your Claude plan</small></button>
+      <button data-v="antigravity"><i class="ni" style="background:#CFDDEC" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 4.5 20h3.2L12 10.4 16.3 20h3.2z"/></svg></i><b>Antigravity</b><small>Your Google sign-in</small></button>
+      <button data-v="direct"><i class="ni" style="background:#F4DFAE" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17.5 12v3.5M20.5 12v2.5"/></svg></i><b>API key</b><small>Pay as you go</small></button>
+    </div>
+    <p class="note" id="clientwhy"></p>
+    <div id="agy" hidden>
+      <h3>Antigravity</h3>
+      <div class="group">
+        <div class="row"><div class="t"><b>Sign in</b><span>Install the Antigravity CLI and sign in once with <code>agy</code>.</span></div></div>
+        <div class="row"><div class="t"><b>Model</b><span>Blank uses Antigravity’s default.</span></div><input class="field" id="agyModel" placeholder="Antigravity’s default" spellcheck="false" aria-label="Antigravity model"></div>
+      </div>
+    </div>
+    <div id="direct" hidden>
+      <h3>Provider</h3>
+      <div class="seg picker" data-k="provider" id="provpicker" aria-label="API provider"></div>
+      <p class="note" id="provwhy"></p>
+      <h3 id="provname">Claude API</h3>
+      <div class="group" id="provfields">
+        <datalist id="provmodels"></datalist>
+        <div class="row" id="provconn"><div class="t"><b>Connection</b><span class="status" id="provstatus"><i class="dot" id="provdot" hidden></i><span id="provnote" role="status" aria-live="polite">Not tested yet.</span></span></div><button class="btn" id="provmodelsbtn">Load Models</button><button class="btn blue" id="provtest">Test Connection</button></div>
+      </div>
+    </div>
+    <div id="claudeonly">
+    <h3>Model</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Intelligence</b><span id="routingwhy"></span></div><div class="seg" data-k="routing"><button data-v="cheapest">Cheapest</button><button data-v="balanced">Balanced</button><button data-v="capable">Most capable</button></div></div>
+      <div class="row"><div class="t"><b>Work model</b><span>Always the newest. Opus is stronger, uses more of your plan.</span></div><div class="seg" data-k="model"><button data-v="sonnet">Sonnet 5.5</button><button data-v="opus">Opus 5.5</button></div></div>
+    </div>
+    <h3 id="agentsheading">Background agents</h3>
+    <div class="group" id="agentsettings">
+      <div class="row"><div class="t"><b>Use my Claude Code tools</b><span>MCP servers, skills and plugins.</span></div><label class="sw"><input type="checkbox" data-k="agentUserTools"></label></div>
+    </div>
+    <h3>Custom server</h3>
+    <div class="group">
+      <div class="row" id="localserver" hidden><div class="t"><b id="localname"></b><span>Already running on this Mac.</span></div><button class="btn blue" id="uselocal"></button></div>
+      <div class="row"><div class="t"><b>Address</b><span>Ollama, LM Studio or any Claude-style API.</span></div><input class="field" id="apiBase" placeholder="https://api.deepseek.com/anthropic" spellcheck="false" aria-label="Custom server address"></div>
+      <div class="row"><div class="t"><b>Key</b></div><input class="field" id="apiKey" type="password" placeholder="Not needed for local servers" aria-label="Custom server key"></div>
+      <div class="row"><div class="t"><b>Model</b><span id="srvnote" role="status">Needs vision for screen tasks.</span></div><input class="field" id="apiModel" list="apimodels" placeholder="deepseek-flash" spellcheck="false" aria-label="Custom server model"><datalist id="apimodels"></datalist></div>
+      <div class="row" id="agentServerModel" hidden><div class="t"><b>Agent model</b><span>For background agents.</span></div><input class="field" id="agentApiModel" list="apimodels" placeholder="Same as main model" spellcheck="false" aria-label="Custom server agent model"></div>
+    </div>
+    </div>
+  </section>
+
+  <section id="memory">
+    <h1>Memory</h1>
+    <div class="profile-head"><h3>About you</h3><button class="btn blue" id="profileImport">Import from your Mac</button></div>
+    <p class="lede" style="margin:0 2px 9px;font-size:11.5px">Only your name and answer style go with every ask.</p>
+    <div class="group" id="profileCategories"></div>
+    <div class="profile-sources" id="profileSources"></div>
+    <div id="profileStatus" role="status" aria-live="polite"></div>
+    <h3>Learning</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Save chats</b><span>Plain conversations, in Agents on this Mac. <i class="info" title="Answers that changed nothing. They never go with your asks.">i</i></span></div><label class="sw"><input type="checkbox" data-k="saveChats"></label></div>
+      <div class="row"><div class="t"><b>Learn about me</b><span>Keeps lasting facts you say. <i class="info" title="Never from screen text, health, money or passwords.">i</i></span></div><label class="sw"><input type="checkbox" data-k="learnMe"></label></div>
+    </div>
+    <h3>Rules</h3>
+    <div class="group" id="rules" data-category="rules"></div>
+    <p class="lede" style="margin:9px 2px 0;font-size:11.5px">Say “remember…” or add one here.</p>
+    <h3>Saved commands and procedures</h3>
+    <div class="group" id="skills"></div>
+  </section>
+
+  <section id="usage">
+    <h1>Usage</h1>
+    <p class="lede">At API list prices. A Claude plan covers it.</p>
+    <div class="stats" id="stats"></div>
+    <h3>History</h3>
+    <input type="search" id="askq" placeholder="Search asks and answers" aria-label="Search ask history" autocomplete="off">
+    <div class="group" id="asklist" role="list" aria-label="Recent asks"></div>
+    <h3>Conversation</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Forget this conversation</b><span>Follow-ups start fresh.</span></div><button class="btn red" data-do="clearRecent">Forget</button></div>
+    </div>
+  </section>
+
+  <section id="apps">
+    <button class="btn" id="appsback" onclick="st.tab('account')">← Account &amp; Access</button>
+    <h1><i class="ni" style="background:#F1D2CB" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></i>Apps</h1>
+    <p class="lede">Tick the apps Clover can control. Allow them now so it won’t stop to ask.</p>
+    <div class="appbar"><div class="seg" id="appview" role="group" aria-label="App list"><button data-v="key" class="on" aria-pressed="true">Key Apps</button><button data-v="all" aria-pressed="false">All Apps</button></div>
+      <input id="appq" class="search" placeholder="Search all apps" aria-label="Search all apps"><button class="btn blue" id="allow" disabled>Allow</button></div>
+    <div id="applist"><div class="group"><div class="empty">Finding your apps…</div></div></div>
+    <p class="note">Click OK on each macOS box. To take access away: System Settings → Privacy &amp; Security → Automation. <a data-do="automation">Open it</a></p>
+  </section>
+
+  <section id="account">
+    <h1>Account &amp; Access</h1>
+    <p class="lede">What Clover needs to work.</p>
+    <div class="group">
+      <div class="row"><div class="t"><b id="planname">Claude</b><span class="status"><i class="dot" id="pdot"></i><span id="ptext">Checking…</span></span></div><button class="btn" data-do="setup" id="pbtn">Set Up</button></div>
+    </div>
+    <h3 id="permlabel">Safety</h3>
+    <div class="group modes" id="permmode" role="radiogroup" aria-labelledby="permlabel">
+      <button class="mode" role="radio" data-v="ask"><i class="radio"></i><div><b>Ask first</b><span>Deletes, sends, purchases and file changes show an Allow card.</span></div></button>
+      <button class="mode" role="radio" data-v="auto"><i class="radio"></i><div><b>Auto</b><span>Clover acts on its own and only asks before deleting or buying.</span></div></button>
+      <button class="mode" role="radio" data-v="bypass"><i class="radio"></i><div><b>Bypass permissions</b><span>Never asks. Still always refuses rm, sudo, disk tools and shutdown.</span></div></button>
+    </div>
+    <div id="bypassconfirm" role="alertdialog" aria-labelledby="bypasstitle" aria-describedby="bypasstext" hidden>
+      <b id="bypasstitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>Let Clover act without asking?</b>
+      <p id="bypasstext">Clover will delete, send and buy without an Allow card. It still always refuses rm, sudo, disk tools and shutdown. You can switch back anytime.</p>
+      <div class="acts"><button class="btn" id="bypasscancel">Cancel</button><button class="btn warn" id="bypassok">Bypass Permissions</button></div>
+    </div>
+    <p class="note" id="safenote">Background agents work in a scratch folder.</p>
+    <h3>Privacy</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Look at my screen</b><span>Only when you mean it, like “this”. <i class="info" title="The picture goes with that one ask.">i</i></span></div><div class="seg" data-k="screen"><button data-v="auto">Automatic</button><button data-v="never">Never</button></div></div>
+      <div class="row"><div class="t"><b>Hide from screen sharing</b><span id="sharingUnavailable" hidden>On this macOS version, Clover windows can appear in screen sharing.</span></div><label class="sw"><input type="checkbox" data-k="hideWhenSharing"></label></div>
+      <div class="row"><div class="t"><b>Count me as a user</b><span>Anonymous feature, timing and error counts. <i class="info" title="A random ID, with no task text, dictated words, files or screen content.">i</i></span></div><label class="sw"><input type="checkbox" data-k="stats"></label></div>
+      <div class="row"><div class="t"><b>Help improve Clover</b><span>Anonymous reports when a task fails. <i class="info" title="Sends what you asked, the steps it took and why. Emails, numbers, file paths and anything typed for you are removed first.">i</i></span></div><label class="sw"><input type="checkbox" data-k="improve"></label></div>
+    </div>
+    <h3>Permissions</h3>
+    <div class="group" id="perms">
+      <div class="row"><div class="t"><b>Microphone</b><span>To hear you.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="mic">Allow</button></div>
+      <div class="row"><div class="t"><b>Speech Recognition</b><span>On this Mac.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="speech">Allow</button></div>
+      <div class="row"><div class="t"><b>Accessibility</b><span>To click and move windows.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="ax">Allow</button></div>
+      <div class="row"><div class="t"><b>Screen Recording</b><span>When you say “this”.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="screen">Allow</button></div>
+      <div class="row"><div class="t"><b>Apps</b></div><button class="btn" onclick="st.tab('apps')">Choose</button></div>
+    </div>
+    <h3>Agents</h3>
+    <div class="group" id="agentsetup">
+      <div class="row"><div class="t"><b>Set up agents</b><span>Asked only when a task needs them.</span></div><button class="btn blue" id="enableAll">Enable All</button></div>
+      <div class="row"><div class="t"><b>Page reading in Chrome</b><span>Clover turns this on itself.</span></div><span class="pill ok">On</span><button class="btn" data-g="chrome">Turn On</button></div>
+      <div class="row"><div class="t"><b>Automation</b><span>Lets agents script your apps.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="auto">Allow</button></div>
+      <div class="row"><div class="t"><b>Calendar</b><span>When you ask.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="calendar">Allow</button></div>
+      <div class="row"><div class="t"><b>Claude connectors</b><span id="conntext">Checking your Claude account…</span></div><button class="btn" data-do="connectors">Connect in Claude</button></div>
+    </div>
+  </section>
+
+  <section id="meetings">
+    <div id="meetingbrowse">
+      <h1>Meetings</h1><p class="lede">A little context, whenever you need it. Saved on this Mac.</p>
+      <div class="group meeting-prep"><div class="row"><div class="t"><b>Prepare for a call</b><span>Notes and files load when your next call starts.</span></div><button class="btn" data-do="meetingDemo" id="meetingDemo">Try Demo</button><button class="btn blue" data-do="meetingPrepOpen" id="meetingPrepOpen">Open Copilot</button><button class="btn blue" id="meetingOn">Turn On</button></div></div>
+      <details class="meeting-controls"><summary>Meeting Copilot settings</summary><div class="group">
+      <div class="row"><div class="t"><b>Meeting Copilot</b><span>The call and your mic, in a private panel. <i class="info" title="On supported calls, listening ends two seconds after the app releases the mic.">i</i></span></div><label class="sw"><input type="checkbox" data-k="meeting" aria-label="Meeting Copilot"></label></div>
+      <div class="row"><div class="t"><b>Save meeting transcripts</b><span>On this Mac. <i class="info" title="Transcripts, notes and answers. At the end, choose Save or Don’t save. Turning off offers to keep or delete past meetings.">i</i></span></div><label class="sw"><input type="checkbox" data-k="meetingSave" aria-label="Save meeting transcripts"></label></div>
+      <div class="row"><div class="t"><b>AI meeting summaries</b><span>Claude reads the transcript once. <i class="info" title="For a recap and action items, with Claude Code. Other providers keep meetings on this Mac. Off: a local recap, and prep won’t search connected email or documents.">i</i></span></div><label class="sw"><input type="checkbox" data-k="meetingSummary" aria-label="AI meeting summaries"></label></div>
+      <div class="row"><div class="t"><b>Prep in a Claude chat</b><span>Copies a prompt for call notes.</span></div><button class="btn" data-do="meetingPrepPrompt" id="meetingPrepPrompt">Copy Prompt</button></div>
+      </div>
+      </details>
+      <h3>Saved meetings</h3>
+      <input type="search" id="meetingq" placeholder="Search titles and transcripts" aria-label="Search meetings" autocomplete="off">
+      <div id="meetingcount" role="status">Loading meetings…</div>
+      <div id="meetinglist" class="group" role="list" aria-label="Saved meetings"></div>
+    </div>
+    <div id="meetingdetail" hidden>
+      <button id="meetingback" class="btn">← All meetings</button><h1 id="meetingtitle" tabindex="-1"></h1><p id="meetingmeta"></p>
+      <div class="tools"><button id="meetingcopy" class="btn">Copy</button><button id="meetingexport" class="btn">Export Markdown</button><button id="meetingdelete" class="btn red">Delete</button></div>
+      <h3>Summary</h3><div id="meetingsummary" class="group"></div>
+      <div id="meetingactionblock" hidden><h3>Action items</h3><div id="meetingactions" class="group"></div></div>
+      <div id="meetingnoteblock" hidden><h3>Notes</h3><div id="meetingnotes" class="group"></div></div>
+      <div id="meetinganswerblock" hidden><h3>Copilot answers</h3><div id="meetinganswers" class="group"></div></div>
+      <h3>Transcript</h3><div id="meetingtranscript" class="group"></div>
+    </div>
+    <p id="meetingmessage" role="status" hidden></p>
+  </section>
+
+  <section id="about">
+    <div class="about"><svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><use href="#clover" width="48" height="48"/></svg><h1>Clover</h1><p class="by">by <b>Hackyard</b> · open source</p><p id="aboutver"></p></div>
+    <h3>Updates</h3>
+    <div class="group">
+      <div class="row" id="autoUpdateRow"><div class="t"><b>Update automatically</b><span>Restarts when you’re not using it.</span></div><label class="sw"><input type="checkbox" data-k="autoUpdate"></label></div>
+      <div class="row"><div class="t"><b id="updateTitle">Check for updates</b><span id="upstatus">Never checked this session.</span></div><button class="btn" data-do="checkUpdate" id="checkUpdate">Check Now</button></div>
+    </div>
+    <h3>Hackyard</h3>
+    <div class="group">
+      <div class="row"><div class="t"><b>Star Clover on GitHub</b><span>It helps more people find it.</span></div><button class="btn blue" data-do="cheer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>Star</button></div>
+      <div class="row"><div class="t"><b>Source code</b><span>github.com/joinhackyard/clover</span></div><button class="btn" data-do="github">Open</button></div>
+      <div class="row"><div class="t"><b>Star reminders</b><span>Now and then, a little nudge under an answer.</span></div><label class="sw"><input type="checkbox" data-k="support"></label></div>
+      <div class="row"><div class="t"><b>Ideas when I’m away</b><span>Now and then, a short idea if you haven’t used Clover.</span></div><label class="sw"><input type="checkbox" data-k="comeBack"></label></div>
+    </div>
+    <p class="made"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#clover" width="48" height="48"/></svg>Made in the open by Hackyard · hackyard.org</p>
+  </section>
+  <section id="feedback">
+    <h1>Report feedback</h1><p class="lede">Something off? You see exactly what gets sent.</p>
+    <div class="group"><div class="row"><div class="t"><b>Include my last ask</b><span>It may contain private details.</span></div><label class="sw"><input id="feedbackinclude" type="checkbox" aria-label="Include my last ask"></label></div></div>
+    <textarea id="feedbacktext" class="group" rows="5" maxlength="4000" placeholder="What happened? What did you expect?" aria-label="Your feedback"></textarea>
+    <pre id="feedbackbody" class="group" aria-live="polite">Preparing preview…</pre>
+    <button class="btn blue" id="feedbackopen" disabled>Open GitHub Issue</button>
+    <p class="note">Only the text above goes in. Nothing is sent until you submit on GitHub.</p>
+  </section>
+</main>
+<div id="notice" role="status" aria-live="polite" hidden><span id="noticetext"></span><button class="btn" id="noticebtn" hidden></button></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));   // for text put into innerHTML
+  const post = m => window.webkit?.messageHandlers.st.postMessage(m);
+  let P = {};
+  // Each provider: name, picker line, monogram tint, why, and its fields [key, label, hint, kind, placeholder]. kind: key · url · model · text · format
+  const KEYHINT = 'Only on this Mac, in ~/.config/clover/settings.json.';
+  const PROV = {
+    anthropic: ['Claude API', 'Anthropic', '#E7D3C3', 'Pay as you go with an Anthropic key.', [['anthropicKey', 'API key', KEYHINT, 'key', 'sk-ant-…'], ['anthropicModel', 'Fast model', 'For quick asks.', 'model'], ['anthropicWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    openai: ['OpenAI', 'GPT models', '#D6E2DA', 'GPT models with an OpenAI key.', [['openaiKey', 'API key', KEYHINT, 'key', 'sk-…'], ['openaiBase', 'Base URL', 'Change it for a proxy.', 'url'], ['openaiModel', 'Fast model', 'For quick asks.', 'model'], ['openaiWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    azure: ['Azure OpenAI', 'Your deployments', '#CFDDEC', 'Your own Azure OpenAI deployments.', [['azureEndpoint', 'Endpoint', 'Your Azure OpenAI resource.', 'url', 'https://my-res.openai.azure.com'], ['azureKey', 'API key', KEYHINT, 'key', 'Key 1 or Key 2'], ['azureDeployment', 'Deployment', 'For quick asks.', 'model', 'gpt-5-mini'], ['azureWorkDeployment', 'Work deployment', 'Optional. For real work and agents.', 'model', 'Same as above'], ['azureApiVersion', 'API version', 'Use v1 for Azure AI Foundry.', 'text']]],
+    gemini: ['Google Gemini', 'AI Studio key', '#DCE3F2', 'Gemini models with a Google AI Studio key.', [['geminiKey', 'API key', KEYHINT, 'key', 'AIza…'], ['geminiModel', 'Fast model', 'For quick asks.', 'model'], ['geminiWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    openrouter: ['OpenRouter', 'Many models', '#E4DCEF', 'Hundreds of models behind one OpenRouter key.', [['openrouterKey', 'API key', KEYHINT, 'key', 'sk-or-…'], ['openrouterModel', 'Fast model', 'For quick asks.', 'model'], ['openrouterWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    groq: ['Groq', 'Very fast', '#F3D9CF', 'Open models on Groq’s fast chips.', [['groqKey', 'API key', KEYHINT, 'key', 'gsk_…'], ['groqModel', 'Fast model', 'For quick asks.', 'model'], ['groqWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    mistral: ['Mistral', 'Le Chat models', '#F4E2BE', 'Mistral models with a La Plateforme key.', [['mistralKey', 'API key', KEYHINT, 'key', 'Mistral API key'], ['mistralModel', 'Fast model', 'For quick asks.', 'model'], ['mistralWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    deepseek: ['DeepSeek', 'Low cost', '#D3E0EA', 'DeepSeek chat and reasoning models.', [['deepseekKey', 'API key', KEYHINT, 'key', 'sk-…'], ['deepseekModel', 'Fast model', 'For quick asks.', 'model'], ['deepseekWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    xai: ['xAI Grok', 'Grok models', '#DDDAD3', 'Grok models with an xAI key.', [['xaiKey', 'API key', KEYHINT, 'key', 'xai-…'], ['xaiModel', 'Fast model', 'For quick asks.', 'model'], ['xaiWorkModel', 'Work model', 'For real work and agents.', 'model']]],
+    ollama: ['Ollama', 'Local, no key', '#CFE0C3', 'Models running on this Mac. Nothing leaves it.', [['ollamaBase', 'Base URL', 'Where Ollama listens.', 'url'], ['ollamaModel', 'Model', 'For quick asks.', 'model', 'qwen3'], ['ollamaWorkModel', 'Work model', 'Optional. For real work and agents.', 'model', 'Same as above']]],
+    custom: ['Custom endpoint', 'Any API', '#E9E3D8', 'Any OpenAI- or Anthropic-style endpoint.', [['customBase', 'Base URL', 'LM Studio, vLLM or any endpoint.', 'url', 'http://localhost:1234/v1'], ['customFormat', 'Speaks', 'The API style the endpoint understands.', 'format'], ['customKey', 'API key', 'Optional. ' + KEYHINT, 'key', 'Not needed for local servers'], ['customModel', 'Model', 'For quick asks.', 'model', 'qwen3'], ['customWorkModel', 'Work model', 'Optional. For real work and agents.', 'model', 'Same as above']]],
+  };
+  const DEFAULTS = { provider: 'anthropic', anthropicModel: 'claude-haiku-5-5', anthropicWorkModel: 'claude-sonnet-5-5',
+    openaiBase: 'https://api.openai.com/v1', openaiModel: 'gpt-5-mini', openaiWorkModel: 'gpt-5', azureApiVersion: '2024-10-21',
+    geminiModel: 'gemini-3.5-flash', geminiWorkModel: 'gemini-3.1-pro', openrouterModel: 'openrouter/auto', openrouterWorkModel: 'openrouter/auto',
+    groqModel: 'llama-3.3-70b-versatile', groqWorkModel: 'llama-3.3-70b-versatile', mistralModel: 'mistral-small-latest', mistralWorkModel: 'mistral-large-latest',
+    deepseekModel: 'deepseek-chat', deepseekWorkModel: 'deepseek-reasoner', xaiModel: 'grok-4-fast', xaiWorkModel: 'grok-4', ollamaBase: 'http://localhost:11434/v1', customFormat: 'openai' };
+  const PROVIDERS = Object.fromEntries(Object.entries(PROV).map(([k, v]) => [k, v[0]]));
+  const owner = { anthropic: 'Anthropic', openai: 'OpenAI', azure: 'your Azure resource', gemini: 'Google', openrouter: 'OpenRouter', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', xai: 'xAI', custom: 'your endpoint' };
+  $('provpicker').innerHTML = Object.entries(PROV).map(([v, [name, sub, tint]]) =>
+    `<button data-v="${v}"><i class="mono" style="--t:${tint}" aria-hidden="true">${name === 'xAI Grok' ? 'x' : name[0]}</i><span><b>${name}</b><small>${sub}</small></span></button>`).join('');
+  $('provconn').insertAdjacentHTML('beforebegin', Object.entries(PROV).map(([v, [name, , , , fields]]) => `<div data-pv="${v}" hidden>` + fields.map(([k, label, hint, kind, ph]) => {
+    const keyNote = kind === 'key' ? ` <i class="info" title="An owner-only file (0600). The key goes only to ${owner[v]}.">i</i>` : '';
+    const t = `<div class="t"><b>${label}</b><span>${esc(hint)}${keyNote}</span></div>`, aria = `${name} ${label.toLowerCase()}`;
+    if (kind === 'format') return `<div class="row">${t}<div class="seg" data-k="${k}"><button data-v="openai">OpenAI-compatible</button><button data-v="anthropic">Anthropic</button></div></div>`;
+    const input = `<input class="field pf" data-k="${k}"${kind === 'key' ? ' type="password" autocomplete="off"' : ''}${kind === 'model' ? ' list="provmodels"' : ''}${ph ? ` placeholder="${esc(ph)}"` : ''} spellcheck="false" aria-label="${esc(aria)}">`;
+    return `<div class="row${kind === 'key' ? ' key' : ''}">${t}${input}${kind === 'key' ? '<button class="x eye" type="button" aria-label="Show key"></button>' : ''}</div>`;
+  }).join('') + '</div>').join(''));
+  let hotkeyTaken = false, dictateHotkeyTaken = false;   // another app owns a saved shortcut, so it does nothing
+  const shortcutHint = () => hotkeyTaken ? 'Another app uses this shortcut. Change it to use Clover.' : P.input === 'type' ? 'Press to type. Return sends.' : P.talkMode === 'toggle' ? 'Press to listen. Press again to send.' : 'Hold it, talk, let go.';
+  const set = (k, v) => { P[k] = v; post({ do: 'set', k, v }); paint(); };
+  // One status line for the whole window, with an optional action. It fades on its own; a waiting deletion happens when it goes.
+  let noticeTimer, pending = null;   // pending: {msg, sel}, a deletion its Undo can still take back
+  function showNotice(text, action, run) {
+    flush(); clearTimeout(noticeTimer); $('notice').hidden = !text; $('noticetext').textContent = text || '';
+    $('noticebtn').hidden = !action; $('noticebtn').textContent = action || ''; $('noticebtn').onclick = () => { run(); showNotice(''); };
+    if (text) noticeTimer = setTimeout(() => showNotice(''), 6000);
+  }
+  const flush = (send = true) => { const m = pending?.msg; pending = null; if (m && send) post(m); return m || null; };
+  const hidePending = () => pending && document.querySelectorAll(pending.sel).forEach(b => b.closest('.row').hidden = true);
+  function undoable(msg, sel, text) {   // sel finds the row's × again after a repaint
+    showNotice(text, 'Undo', () => { pending = null; document.querySelectorAll(sel).forEach(b => b.closest('.row').hidden = false); });
+    pending = { msg, sel }; hidePending();
+  }
+
+  const svg = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+  const ICON = { trash: svg('M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v3.5M9 7v3.5'),
+    copy: svg('M6.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2'),
+    check: svg('M3.5 8.5l3 3 6-7') };
+  const copied = b => { b.innerHTML = ICON.check; setTimeout(() => b.innerHTML = ICON.copy, 1200); };
+  const iconButton = (kind, label, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = 'x' + cls; b.innerHTML = ICON[kind]; b.setAttribute('aria-label', label); return b; };
+  let dictations = { words: [], history: [], stats: {} };
+  function paintDictation() {
+    const d = dictations, n = d.stats;
+    const num = v => (v || 0).toLocaleString(undefined, v >= 1e5 ? { notation: 'compact', maximumFractionDigits: 1 } : {}), mins = n.minutes || 0;
+    $('dstoday').textContent = num(n.today); $('dsall').textContent = num(n.words); $('dssessions').textContent = num(n.sessions);
+    $('dssaved').textContent = mins < 60 ? mins : (mins / 60).toLocaleString(undefined, { maximumFractionDigits: 1 }); $('dssavedunit').textContent = mins < 60 ? 'minutes' : 'hours';
+    $('dictationwords').replaceChildren();
+    for (const word of d.words) {
+      const row = document.createElement('form'); row.className = 'row';
+      const input = document.createElement('input'); input.className = 'field'; input.value = word; input.maxLength = 80; input.required = true; input.setAttribute('aria-label', `Spelling for ${word}`);
+      const save = iconButton('check', `Save ${word}`, ' save'); save.type = 'submit'; save.hidden = true;   // shows once the word is edited
+      const remove = iconButton('trash', `Remove ${word}`);
+      input.oninput = () => save.hidden = input.value === word;
+      row.onsubmit = e => { e.preventDefault(); post({do: 'dictationWord', old: word, word: input.value}); };
+      remove.onclick = () => post({do: 'dictationWordDelete', word}); row.append(input, save, remove); $('dictationwords').append(row);
+    }
+    $('dictationwords').hidden = !d.words.length;
+    $('dictationnote').textContent = d.words.length ? 'Names, slang and product names.' : 'No words yet. Add names, slang or product names.';
+    const query = $('dictationsearch').value.toLocaleLowerCase();
+    const rows = d.history.filter(r => `${r.text} ${r.raw || ''} ${r.app}`.toLocaleLowerCase().includes(query));
+    $('dictationhistory').replaceChildren(); $('dictationclear').disabled = !d.history.length;
+    for (const item of rows) {
+      const row = document.createElement('div'); row.className = 'row hist'; row.setAttribute('role', 'listitem');
+      const text = document.createElement('div'); text.className = 't';
+      const meta = document.createElement('small');
+      meta.textContent = `${new Date(item.timestamp * 1000).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})} · ${item.app}`;
+      const final = document.createElement('span'); final.textContent = item.text;
+      text.append(meta, final);
+      if (item.raw) { const raw = document.createElement('details'), title = document.createElement('summary'), body = document.createElement('span'); title.textContent = 'Raw transcript'; body.textContent = item.raw; raw.append(title, body); text.append(raw); }
+      const copy = iconButton('copy', 'Copy dictation', ' copy'); copy.onclick = () => { post({do: 'copy', text: item.text}); copied(copy); };
+      const remove = iconButton('trash', 'Delete dictation'); remove.onclick = () => post({do: 'dictationDelete', id: item.id});
+      row.append(text, copy, remove); $('dictationhistory').append(row);
+    }
+    if (!rows.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = query ? 'No matching dictations.' : 'Your dictations will appear here.'; $('dictationhistory').append(empty); }
+  }
+  $('dictationadd').onsubmit = e => { e.preventDefault(); post({do: 'dictationWord', word: $('dictationword').value}); $('dictationword').value = ''; };
+  $('dictationsearch').oninput = paintDictation;
+  $('dictationclear').onclick = () => { showNotice('Clear all saved dictations?', 'Clear all', () => post({do: 'dictationClear'})); };
+
+  $('agentsnav').onclick = () => post({ do: 'agents' });   // its own window, beside Settings
+  document.querySelectorAll('nav button[data-s] .ni').forEach(i => {
+    const icon = i.cloneNode(true); icon.setAttribute('aria-hidden', 'true');
+    $(i.parentNode.dataset.s).querySelector(':scope > h1, #meetingbrowse > h1')?.prepend(icon);
+  });
+  function openSection(s) {
+    cancelRecord();
+    document.querySelectorAll('nav button, section').forEach(e => e.classList.remove('on'));
+    const nav = document.querySelector(`nav button[data-s="${s}"]`) || document.querySelector('nav button[data-s="account"]');   // Apps opens from Account & Access
+    nav.classList.add('on');
+    document.querySelectorAll('nav button[data-s]').forEach(b => b.toggleAttribute('aria-current', b === nav));
+    $(s).classList.add('on'); document.querySelector('main').scrollTop = 0;
+    if (s === 'meetings') { meetingBack(false); requestMeetings(); }
+    if (s === 'feedback') { $('feedbackinclude').checked=false; feedbackPreview(); }
+    if (s === 'apps') post({ do: 'apps' });   // fresh list and statuses each visit
+    if (s === 'brain') probe();
+  }
+  document.querySelectorAll('nav button[data-s]').forEach(b => b.onclick = () => openSection(b.dataset.s));
+  // Two fingers sideways on a page: it follows them with a rubber band; past a quarter of its width, or flicked that far, the next
+  // or previous section in the sidebar comes in from that side, and the trackpad ticks. The ends of the list resist and spring back
+  // at the fingers' speed. Never over something that scrolls sideways, never with Trackpad gestures off; Reduce Motion just turns.
+  const SW = { kind: '', el: null, x: 0, sx: 0, sy: 0, idle: 0, trail: [], armed: false, shown: 0 };
+  const swRubber = (d, dim) => Math.sign(d) * dim * (1 - 1 / (Math.abs(d) * .55 / dim + 1));
+  const swUnrubber = (r, dim) => Math.sign(r) * (1 / (1 - Math.min(.98, Math.abs(r) / dim)) - 1) * dim / .55;
+  const swStill = () => document.body.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const swNeighbour = dir => {   // dir 1: the section below in the sidebar, -1: above (Apps belongs to Account & Access)
+    const order = [...document.querySelectorAll('nav button[data-s]:not(#feedbacknav)')].map(b => b.dataset.s), at = document.querySelector('section.on')?.id;
+    const i = order.indexOf(at === 'apps' ? 'account' : at); return i < 0 ? null : order[i + dir] || null;
+  };
+  const swDim = d => swNeighbour(d < 0 ? 1 : -1) ? 900 : 60;   // nowhere to go that way: it barely moves
+  const swPaint = d => { const el = SW.el; if (!el) return; SW.shown = d; el.style.transform = d ? `translateX(${d}px)` : ''; el.style.opacity = d ? String(1 - Math.min(.45, Math.abs(d) / 640)) : ''; };
+  const swSpeed = () => { const t = SW.trail, a = t[0], b = t[t.length - 1]; return t.length > 1 && b[0] - a[0] > 4 ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; };
+  const swHome = (el, v) => {   // a spring from where it is, at its speed, a little bounce because the fingers threw it
+    const s = { x: SW.shown, v }, w = 2 * Math.PI / .38; let last = performance.now();
+    const step = now => {
+      for (let left = Math.min(.05, (now - last) / 1000); left > 1e-6; left -= .008) { const h = Math.min(.008, left); s.v += (w * w * -s.x - 2 * .75 * w * s.v) * h; s.x += s.v * h; }
+      last = now; SW.el = el; swPaint(s.x);
+      if (Math.abs(s.x) < .4 && Math.abs(s.v) < 8) { swPaint(0); el.fling = 0; } else el.fling = requestAnimationFrame(step);
+    };
+    el.fling = requestAnimationFrame(step);
+  };
+  const swEnd = () => {
+    clearTimeout(SW.idle);
+    const { kind, el } = SW, v = swSpeed(); SW.kind = ''; SW.sx = SW.sy = 0;
+    if (kind === 'swipe' && el) {
+      const landing = SW.x + v / 1000 * .99 / .01, dir = landing < 0 ? 1 : -1, to = swNeighbour(dir);
+      if (to && Math.abs(landing) > el.offsetWidth * .25) {
+        post({ do: 'haptic', kind: 'level' }); swPaint(0); openSection(to);
+        if (!swStill()) { const now = $(to); now.classList.add(dir > 0 ? 'from-next' : 'from-prev'); setTimeout(() => now.classList.remove('from-next', 'from-prev'), 400); }
+      } else if (swStill()) swPaint(0);
+      else swHome(el, v * .55 / (Math.abs(SW.x) * .55 / swDim(SW.x) + 1) ** 2);
+    }
+    SW.x = 0; SW.trail = []; SW.armed = false;
+  };
+  document.addEventListener('wheel', e => {
+    if (P?.gestures === false || e.ctrlKey || !$('notice').hidden) return;
+    const natural = e.webkitDirectionInvertedFromDevice !== false, unit = e.deltaMode === 1 ? 16 : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+    clearTimeout(SW.idle); SW.idle = setTimeout(swEnd, 140);
+    if (!SW.kind) {
+      SW.sx += dx; SW.sy += dy;
+      if (Math.abs(SW.sx) + Math.abs(SW.sy) < 8) return;
+      const t = e.target.nodeType === 1 ? e.target : e.target.parentElement, sec = t?.closest?.('main') && document.querySelector('section.on');
+      let wide = false;
+      for (let n = t; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) { const st = getComputedStyle(n); if (/auto|scroll/.test(st.overflowX) && n.scrollWidth > n.clientWidth + 1) wide = true; }
+      if (sec && !wide && Math.abs(SW.sx) > Math.abs(SW.sy) * 1.5 && !t.closest('input, textarea, select')) {
+        cancelAnimationFrame(sec.fling); SW.kind = 'swipe'; SW.el = sec; SW.trail = [];
+        SW.x = sec.fling ? swUnrubber(SW.shown, swDim(SW.shown)) : 0; sec.fling = 0;   // caught mid-spring: from where it is
+        SW.x += natural ? -SW.sx : SW.sx;
+      } else { SW.kind = 'scroll'; return; }
+    } else if (SW.kind === 'swipe') SW.x += natural ? -dx : dx;
+    if (SW.kind !== 'swipe') return;
+    e.preventDefault();
+    const now = performance.now(); SW.trail.push([now, SW.x]); while (SW.trail.length > 2 && now - SW.trail[0][0] > 90) SW.trail.shift();
+    const armed = !!swNeighbour(SW.x < 0 ? 1 : -1) && Math.abs(SW.x) > SW.el.offsetWidth * .25;
+    if (armed !== SW.armed) { SW.armed = armed; post({ do: 'haptic', kind: 'alignment' }); }
+    if (!swStill()) swPaint(swRubber(SW.x, swDim(SW.x)));
+  }, { passive: false });
+  document.querySelectorAll('[data-do]').forEach(b => b.onclick = () => post({ do: b.dataset.do }));
+  $('meetingOn').onclick = () => set('meeting', true);
+  let connected = false;   // Enable All opens claude.ai's connectors page only when none is connected
+  document.getElementById('enableAll').onclick = () => post({ do: 'enableAll', connected: String(connected) });
+
+  // Shortcut: Clover.swift records the keys; the label is like "⌃⌥Space" (modifier symbols, then the key)
+  const capsOf = label => { const m = label.match(/^([⌃⌥⇧⌘]*)(.*)$/); return [...m[1]].concat(m[2] ? [m[2]] : []); };
+  const showCaps = (label, hint) => $('caps').innerHTML = capsOf(label).map(c => `<i class="cap${c.length > 2 ? ' wide' : ''}">${c}</i>`).join('')
+    + (hint ? `<span class="hint">${hint}</span>` : '');
+  let recording = '';
+  $('change').onclick = () => {
+    if (recording) return cancelRecord();
+    recording = 'main'; $('shortcut').classList.add('rec'); $('change').textContent = 'Cancel Recording';
+    showCaps('', 'Recording — press your shortcut'); $('schint').textContent = 'Press a key combo, a modifier on its own, or an F-key. Esc or click away cancels.'; $('schint').className = '';
+    post({ do: 'record' });
+  };
+  const dictateHint = () => dictateHotkeyTaken ? 'Another app uses this shortcut. Record another.' : 'Hold to talk. Double-tap to lock.';
+  const showKeys = (label, text) => {   // the dictation field: its keys, or what to do
+    $('dictatechange').innerHTML = label ? capsOf(label).map(c => `<i class="cap">${esc(c)}</i>`).join('') : `<span>${esc(text)}</span>`;
+    $('dictatechange').classList.toggle('set', !!label && recording !== 'dictate');
+  };
+  $('dictatechange').onclick = () => {
+    if (recording) return cancelRecord();
+    recording = 'dictate'; $('dictatechange').classList.add('rec'); $('dictateclear').hidden = true; showKeys('', 'Type Shortcut');
+    $('dictatehint').textContent = 'Press a key combo, a modifier on its own, or an F-key. Esc cancels.'; $('dictatehint').className = '';
+    post({ do: 'recordDictate' });
+  };
+  $('dictateclear').onclick = () => post({ do: 'clearDictate' });
+
+  const cancelRecord = () => {
+    if (!recording) return;
+    recording = ''; $('shortcut').classList.remove('rec'); $('change').textContent = 'Change Shortcut'; $('dictatechange').classList.remove('rec');
+    $('schint').className = ''; $('dictatehint').className = ''; paint(); post({ do: 'cancelRecord' });
+  };
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#change,#dictatechange')) cancelRecord(); });
+
+  document.querySelectorAll('.seg[data-k],input[data-k],select[data-k]').forEach(e=>{if(e.matches('.seg'))e.setAttribute('role','group');if(!e.hasAttribute('aria-label')&&!e.hasAttribute('aria-labelledby'))e.setAttribute('aria-label',e.closest('.row')?.querySelector('.t b')?.textContent||e.dataset.k)});
+  document.querySelectorAll('.info').forEach(i => { i.tabIndex = 0; i.setAttribute('role', 'img'); i.setAttribute('aria-label', i.title); });
+
+  document.querySelector('[data-k="microphone"]').onchange = e => set('microphone', e.target.value);
+  document.querySelectorAll('select[data-k^=whisper]').forEach(s => s.onchange = () => set(s.dataset.k, s.value));
+  const wid = () => P.whisperModel || 'turbo';
+  $('winstall').onclick = () => post({ do: 'whisperInstall' });
+  [['wdownload', 'whisperDownload'], ['wcancel', 'whisperCancel'], ['wdelete', 'whisperDelete']].forEach(([b, d]) => $(b).onclick = () => post({ do: d, id: wid() }));
+  document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => set(g.dataset.k, b.dataset.v)));
+  document.querySelectorAll('.sw input[data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
+  document.querySelector('[data-k=wakeWordName]').onchange = e => set('wakeWordName', e.target.value.trim());
+  document.querySelectorAll('input[type=range]').forEach(r => {
+    r.oninput = () => { P[r.dataset.k] = +r.value; paint(); };
+    r.onchange = () => { set(r.dataset.k, +r.value); if (r.dataset.k === 'volume' && SOUNDS[P.soundPack]?.length) preview(SOUNDS[P.soundPack].find(([, , done]) => done)[0]); };
+  });
+
+  // Sounds: each pack's cues, in the order you hear them. Preview plays one through Clover's own player at your volume.
+  const SOUNDS = { clover: [['Pip', 'Listening'], ['Hop', 'Sent'], ['Bloom', 'Done', true], ['Hush', 'Stopped'], ['Chirp', 'Wake word']],
+    classic: [['Pop', 'Listening'], ['Bottle', 'Sent'], ['Glass', 'Done', true], ['Tink', 'Stopped']], off: [] };
+  const PACKWHY = { clover: 'Little pips and chirps, made for Clover.', classic: 'The Mac’s own system sounds.', off: 'Clover stays quiet.' };
+  const preview = sound => post({ do: 'preview', sound });
+  let paintedPack = null;
+  function paintSounds() {
+    const pack = SOUNDS[P.soundPack] ? P.soundPack : 'clover';
+    $('packwhy').textContent = PACKWHY[pack]; dim('volume', pack === 'off'); $('previewrow').hidden = pack === 'off';
+    if (paintedPack === pack) return; paintedPack = pack;
+    $('previews').replaceChildren(...SOUNDS[pack].map(([name, when]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.title = when;
+      b.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10.2 6z"/></svg>'; b.append(name);
+      b.setAttribute('aria-label', `Play ${name}, the ${when.toLowerCase()} sound`);
+      b.onclick = () => { preview(name); b.classList.remove('play'); void b.offsetWidth; b.classList.add('play'); };
+      return b;
+    }));
+  }
+
+  // Intelligence → API key: one provider at a time, each with its own fields. Empty model fields mean the default shown.
+  const providerFields = () => [...document.querySelectorAll('.pf')];
+  providerFields().forEach(e => {
+    e.onchange = () => { set(e.dataset.k, e.value.trim()); provNote('Not tested yet.'); };
+    e.onkeydown = ev => { if (ev.key === 'Enter') e.blur(); };
+  });
+  document.querySelectorAll('.eye').forEach(b => {
+    const field = b.previousElementSibling, paintEye = () => {
+      const shown = field.type === 'text';
+      b.innerHTML = svg(shown ? 'M2 8s2.2-4.2 6-4.2S14 8 14 8s-2.2 4.2-6 4.2S2 8 2 8zM3 13L13 3' : 'M2 8s2.2-4.2 6-4.2S14 8 14 8s-2.2 4.2-6 4.2S2 8 2 8zM8 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z');
+      b.setAttribute('aria-label', shown ? 'Hide key' : 'Show key'); b.setAttribute('aria-pressed', String(shown));
+    };
+    b.onclick = () => { field.type = field.type === 'password' ? 'text' : 'password'; paintEye(); };
+    paintEye();
+  });
+  const provNote = (text, cls = '') => { $('provnote').textContent = text; $('provnote').className = cls; $('provdot').hidden = !/ok|bad/.test(cls); $('provdot').classList.toggle('bad', cls === 'bad'); };
+  const flushField = () => providerFields().forEach(e => {   // a field still being typed in saves first: native tests the saved settings
+    if (!e.closest('[hidden]') && e.value.trim() !== (P[e.dataset.k] || DEFAULTS[e.dataset.k] || '')) set(e.dataset.k, e.value.trim());
+  });
+  $('provtest').onclick = () => { flushField(); provNote('Testing…', 'wait'); $('provtest').disabled = true; post({ do: 'providerTest' }); };
+  $('provmodelsbtn').onclick = () => { flushField(); provNote('Looking for models…', 'wait'); $('provmodelsbtn').disabled = true; post({ do: 'providerModels' }); };
+  $('agyModel').onchange = () => set('agyModel', $('agyModel').value.trim());
+  $('agyModel').onkeydown = ev => { if (ev.key === 'Enter') $('agyModel').blur(); };
+  let paintedProvider = null;
+  function paintProvider() {
+    const prov = PROV[P.provider] ? P.provider : 'anthropic';
+    if (paintedProvider && paintedProvider !== prov) { $('provmodels').replaceChildren(); provNote('Not tested yet.'); }   // another provider's answers don't apply
+    paintedProvider = prov;
+    document.querySelectorAll('[data-pv]').forEach(g => g.hidden = g.dataset.pv !== prov);
+    $('provwhy').textContent = PROV[prov][3]; $('provname').textContent = PROV[prov][0];
+    providerFields().forEach(e => { if (document.activeElement !== e) e.value = P[e.dataset.k] || DEFAULTS[e.dataset.k] || ''; });
+  }
+
+  // Account → Safety: Ask first · Auto · Bypass permissions. Bypass asks once, inline, before it saves.
+  const MODES = ['ask', 'auto', 'bypass'];
+  const permissionMode = () => MODES.includes(P.permissionMode) ? P.permissionMode : P.safe === false ? 'bypass' : 'ask';
+  function paintModes() {
+    const mode = permissionMode(), asking = !$('bypassconfirm').hidden;
+    document.querySelectorAll('#permmode .mode').forEach(b => { const on = b.dataset.v === (asking ? 'bypass' : mode); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+  }
+  const confirmBypass = open => { $('bypassconfirm').hidden = !open; paintModes(); if (open) $('bypasscancel').focus(); };
+  document.querySelectorAll('#permmode .mode').forEach(b => b.onclick = () => {
+    if (b.dataset.v === 'bypass' && permissionMode() !== 'bypass') return confirmBypass(true);
+    confirmBypass(false); set('permissionMode', b.dataset.v);
+  });
+  $('permmode').onkeydown = e => {   // arrows move between the three, like a radio group
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return;
+    e.preventDefault(); const i = (MODES.indexOf(permissionMode()) + step + 3) % 3; document.querySelectorAll('#permmode .mode')[i].focus();
+  };
+  $('bypasscancel').onclick = () => { confirmBypass(false); document.querySelector(`#permmode [data-v=${permissionMode()}]`).focus(); };
+  $('bypassok').onclick = () => { confirmBypass(false); set('permissionMode', 'bypass'); };
+
+  const WHY = { cheapest: 'Haiku 5.5 for everything. Fastest.',
+    balanced: 'Haiku 5.5 for quick asks, the work model for real work.',
+    capable: 'Work model for everything. Slower.' };
+  const dim = (k, off) => { const e = document.querySelector(`[data-k=${k}]`); e.closest('.row').classList.toggle('dim', off); if (e.type === 'range') e.disabled = off; };   // greyed, not hidden: rows below stay put
+  let W = null;   // last st.whisper status; the model select repaints from it with no round trip
+  function paintWhisper() {
+    const m = W?.models?.find(m => m.id === wid()), dl = m?.progress != null, btn = !W ? '' : dl ? 'wcancel' : !W.server ? 'winstall' : !m?.have ? 'wdownload' : 'wdelete';
+    const text = !W ? 'Checking…' : dl ? `Downloading ${Math.round(m.progress * 100)}%…` : W.error || (!W.server ? 'Needs whisper.cpp.' : !m?.have ? 'Model not downloaded.' : 'Ready. Runs on this Mac.');
+    if ($('wtext').textContent !== text) $('wtext').textContent = text;   // same text: no repeat announcement
+    $('wtext').classList.toggle('wait', dl); $('wdot').classList.toggle('bad', !W || dl || !!W.error || !W.server || !m?.have);
+    ['winstall', 'wdownload', 'wcancel', 'wdelete'].forEach(b => $(b).hidden = b !== btn);
+    $('wdownload').textContent = m?.size ? `Download ${m.size}` : 'Download';
+  }
+  function paint() {
+    const agy = P.client === 'antigravity', other = agy, direct = P.client === 'direct', provName = PROVIDERS[P.provider] || PROVIDERS.anthropic;   // other: Antigravity runs no Claude tools
+    if (!P.routing) P.routing = P.model && P.model !== 'haiku' ? 'capable' : P.escalate === false || P.escalateAuto === false ? 'cheapest' : 'balanced';
+    if (!recording) showCaps(P.hotkeyLabel);
+    $('reset').style.display = P.hotkeyLabel === '⌃⌥Space' ? 'none' : '';
+    if (recording !== 'dictate') showKeys(P.dictateHotkeyLabel, 'Record Shortcut');
+    $('dictateclear').hidden = !P.dictateHotkeyLabel || recording === 'dictate';
+    $('dictatechange').classList.toggle('bad', dictateHotkeyTaken && recording !== 'dictate');
+    if (recording !== 'dictate' && $('dictatehint').className !== 'warn') { $('dictatehint').textContent = dictateHint(); $('dictatehint').className = dictateHotkeyTaken ? 'taken' : ''; }
+    dim('dictateMode', !P.dictateHotkeyLabel);
+    document.querySelector('[data-k=dictateMode] [data-v=cleanup]').disabled = other;
+    $('dictatemodehint').textContent = other ? 'Clean up needs Claude Code or an API key.' : 'Clean up drops fillers, fixes misheard words.';
+    document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => {
+      const value = g.dataset.k === 'model' && P.model === 'haiku' ? (P.agentModel === 'opus' ? 'opus' : 'sonnet') : P[g.dataset.k];
+      const on = value === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    }));
+    if (!recording && $('schint').className !== 'warn') $('schint').textContent = shortcutHint();
+    $('talkhint').textContent = P.talkMode === 'toggle' ? 'Pauses keep listening.' : 'Esc cancels.';
+    document.querySelector('[data-k=talkMode]').closest('.row').hidden = P.input === 'type';
+    document.querySelectorAll('.sw input[data-k]').forEach(i => i.checked = !!P[i.dataset.k]);
+    const wakeName = document.querySelector('[data-k=wakeWordName]');
+    if (document.activeElement !== wakeName) wakeName.value = P.wakeWordName || '';
+    document.querySelectorAll('select').forEach(s => {
+      const value = P[s.dataset.k];
+      s.value = s.dataset.k === 'microphone' && ![...s.options].some(o => o.value === value) ? 'automatic' : value;
+    });
+    document.querySelectorAll('input[type=range]').forEach(r => r.value = P[r.dataset.k]);
+    document.querySelectorAll('[data-w]').forEach(r => r.hidden = P.speechModel !== 'whisper'); paintWhisper();
+    $('volv').textContent = Math.round(P.volume / .5 * 100) + '%';
+    paintSounds(); paintProvider();
+    document.querySelectorAll('#handsfree .hf').forEach(r => r.classList.toggle('dim', !P.wakeWord));   // they apply to wake-word chats
+    $('routingwhy').textContent = WHY[P.routing] || '';
+    SERVER.forEach(k => { if (document.activeElement !== $(k)) $(k).value = P[k] || ''; });
+    if (document.activeElement !== $('agyModel')) $('agyModel').value = P.agyModel || '';
+    paintModes();
+    $('agentServerModel').hidden = !P.apiBase || other;
+    $('brainlede').textContent = agy ? 'Clover thinks with Antigravity, on your Google sign-in.'
+      : direct ? `Clover thinks with ${provName}, on your own API key.`
+      : P.apiBase ? 'Clover thinks with the model on your custom server.' : 'Clover thinks with Claude, on your Claude plan.';
+    $('clientwhy').textContent = agy ? 'The Antigravity CLI, with Clover’s safety check. No API key needed.'
+      : direct ? 'Talks to the provider straight from your Mac. You pay per use.'
+      : P.apiBase ? 'Claude Code, using your server below.' : 'Claude Code, on your Claude plan. No API key needed.';
+    $('direct').hidden = !direct; $('agy').hidden = !agy; $('claudeonly').hidden = other || direct;
+    document.querySelector('[data-k=routing]').closest('.row').hidden = other || !!P.apiBase;
+    document.querySelector('[data-k=model]').closest('.row').hidden = other || !!P.apiBase || P.routing === 'cheapest';
+    $('agentsheading').hidden = $('agentsettings').hidden = other;
+    $('planname').textContent = agy ? 'Antigravity' : direct ? provName : 'Claude';
+    $('safenote').textContent = agy ? 'Antigravity’s own file and shell tools stay off. Clover checks each command.' : 'Background agents work in a scratch folder.';
+    $('meetingDemo').hidden = $('meetingPrepOpen').hidden = !P.meeting; $('meetingOn').hidden = !!P.meeting;   // off: one way to turn it on, not two dead buttons
+  }
+
+  function paintRoutines() {
+    const root = $('routines'); root.replaceChildren();
+    if (!P.routines?.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'No routines yet. Ask Clover to schedule one.'; root.append(empty); return; }
+    for (const routine of P.routines) {
+      const row = document.createElement('div'); row.className = 'row rule';
+      const text = document.createElement('div'); text.className = 't';
+      const title = document.createElement('b'), ask = document.createElement('span');
+      if (routine.kind === 'interval') {
+        const hours = routine.every / 3600, minutes = routine.every / 60;
+        title.textContent = Number.isInteger(hours) ? `Every ${hours === 1 ? '' : hours + ' '}hour${hours === 1 ? '' : 's'}` : `Every ${minutes} minutes`;
+      } else {
+        const [hour, minute] = routine.at.split(':').map(Number);
+        title.textContent = `${routine.days === 'weekdays' ? 'Weekdays' : 'Every day'} at ${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+      }
+      ask.textContent = `${routine.ask} · ${routine.mode === 'capable' ? 'Most capable' : routine.mode === 'balanced' ? 'Balanced' : 'Cheapest'}`; text.append(title, ask);
+      const remove = iconButton('trash', `Remove ${title.textContent} routine`);
+      remove.onclick = () => { remove.disabled = true; post({ do: 'routineRemove', id: routine.id }); };
+      row.append(text, remove); root.append(row);
+    }
+  }
+
+  const money = u => '$' + u.toFixed(u < .01 ? 4 : 2);
+  function state(s) {
+    $('stats').innerHTML = [['Today', s.today], ['7 days', s.week], ['All time', s.all]].map(([n, u]) =>
+      `<div class="stat"><small>${n}</small><b>${u.unknown ? '≥' : ''}${money(u.usd)}</b><span>${u.asks} asks ${money(u.askUsd ?? u.usd)} · ${u.agentCalls || 0} agent calls ${money(u.agentUsd || 0)}${u.asks ? ' · ' + u.secs + ' s avg' : ''}</span></div>`).join('') +
+      (s.all.asks ? `<div class="stat"><small>Avg response</small><b>${s.all.secs} s</b><span>per ask, all time</span></div>` +
+        `<div class="stat"><small>Avg ask cost</small><b>${s.all.unknown ? '≥' : ''}${money((s.all.askUsd ?? s.all.usd) / s.all.asks)}</b><span>per ask, all time</span></div>` : '');
+    const typed = $('newrule')?.value || '';
+    $('rules').innerHTML = (s.rules.length ? s.rules.map((r, i) =>
+      `<div class="row rule"><input class="field" data-rule="${i}" value="${esc(r)}" aria-label="Edit rule"><button class="x" data-i="${i}" aria-label="Forget this rule">${ICON.trash}</button></div>`).join('')
+      : '<div class="empty">No rules yet.</div>') +
+      '<div class="add"><input id="newrule" placeholder="When I say focus mode, close Slack and open Notes" aria-label="New rule"><button class="btn blue" id="addrule">Add</button></div>';
+    $('rules').querySelectorAll('[data-i]').forEach(b => b.onclick = () => undoable({ do: 'forget', line: s.rules[+b.dataset.i] }, `#rules [data-i="${b.dataset.i}"]`, 'Rule forgotten.'));
+    document.querySelectorAll('[data-rule]').forEach(input => input.onchange = () => {   // emptied = forgotten
+      const v = input.value.trim(), old = s.rules[+input.dataset.rule]; post(v ? { do: 'rule', old, text: v } : { do: 'forget', line: old });
+    });
+    const add = () => { const v = $('newrule').value.trim(); if (v) post({ do: 'remember', line: v }); };
+    $('newrule').value = typed; $('addrule').onclick = add; $('newrule').onkeydown = e => { if (e.key === 'Enter') add(); };
+    $('skills').innerHTML = (s.skills || []).length ? s.skills.map((k, i) =>
+      `<div class="row rule"><div class="t"><b>“${esc(k.say)}”</b><span>${esc(k.reply)}</span></div><button class="x" data-u="${i}" aria-label="Forget this command or procedure">${ICON.trash}</button></div>`).join('')
+      : '<div class="empty">None yet. What works lands here.</div>';
+    document.querySelectorAll('[data-u]').forEach(b => b.onclick = () => undoable({ do: 'unlearn', say: s.skills[+b.dataset.u].say }, `[data-u="${b.dataset.u}"]`, 'Command forgotten.'));
+    paintProfile(s.me || { facts: [] }); hidePending();
+    $('ptext').textContent = s.plan.text; $('pdot').classList.toggle('bad', !s.plan.ok);
+    $('pbtn').style.display = s.plan.ok ? 'none' : '';
+    asks = s.asks || []; paintAsks();
+    painted = true; reveal();
+  }
+
+  // Usage → History: recent asks and answers, newest first, each with Copy
+  let asks = [];
+  function paintAsks() {
+    const q = $('askq').value.trim().toLowerCase(), shown = asks.filter(a => !q || (a.task + '\n' + a.reply).toLowerCase().includes(q));
+    $('asklist').replaceChildren(...shown.map(a => {
+      const row = document.createElement('div'); row.className = 'row'; row.setAttribute('role', 'listitem');
+      row.innerHTML = '<div class="t"><b></b><span></span></div>';
+      row.querySelector('b').textContent = a.task; row.querySelector('span').textContent = new Date(a.at.replace(' ', 'T')).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' · ' + a.reply;
+      const copy = iconButton('copy', 'Copy answer to ' + a.task, ' copy'); copy.onclick = () => { post({ do: 'copy', text: a.reply }); copied(copy); };
+      row.append(copy);
+      return row;
+    }));
+    if (!shown.length) $('asklist').innerHTML = `<div class="empty">${q ? 'No asks match.' : 'Your asks and answers will appear here.'}</div>`;
+  }
+  $('askq').oninput = paintAsks;
+
+  // st.reveal({c, t}): a receipt in the box was clicked. Open its category, scroll to the item and let it glow (the category, if it was forgotten).
+  let want = null, painted = false;
+  function reveal() {
+    if (!want || !painted) return;
+    const { c, t } = want, group = document.querySelector(`[data-category="${CSS.escape(c)}"]`);
+    if (!group) return;
+    want = null;
+    if (group.tagName === 'DETAILS') { group.open = true; openProfile.add(c); }
+    const row = [...group.querySelectorAll('input.field')].find(i => i.value === t)?.closest('.row') || group.querySelector('summary') || group;
+    const still = document.body.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }
+
+  const PROFILE = [['basics','Basics','name: Saarth'],['contact','Contact','email: me@example.com'],['places','Places','home address: …'],
+    ['school_work','School & work','school: …'],['links','Links & handles','website: …'],['preferences','Preferences','answers: concise'],
+    ['people','People','dad: Sunil Ranka'],['notes','Notes','Anything else']];
+  const openProfile = new Set();
+  function paintProfile(profile) {
+    document.querySelectorAll('.profile-category[open]').forEach(d => openProfile.add(d.dataset.category));
+    const facts = profile.facts || [], sourceCounts = {};
+    facts.forEach(f => sourceCounts[f.source] = (sourceCounts[f.source] || 0) + 1);
+    $('profileCategories').innerHTML = PROFILE.map(([key,title,hint]) => {
+      const rows = facts.filter(f => f.category === key);
+      return `<details class="profile-category" data-category="${key}" ${openProfile.has(key) ? 'open' : ''}><summary><b>${title}</b><span>${rows.length}</span></summary>` +
+        rows.map(f => `<div class="row profile-fact"><input class="field" data-profile-id="${esc(f.id)}" value="${esc(f.kind + ': ' + f.value)}" aria-label="Edit ${esc(f.kind)}">` +
+          `<span class="source-pill">${esc(f.source)} · ${esc(f.date || '')}</span><button class="x" data-profile-drop="${esc(f.id)}" aria-label="Delete ${esc(f.kind)}">${ICON.trash}</button></div>`).join('') +
+        `<div class="add profile-add"><input data-profile-add="${key}" maxlength="345" placeholder="${esc(hint)}" aria-label="Add to ${title}"><button class="btn blue">Add</button></div></details>`;
+    }).join('');
+    document.querySelectorAll('.profile-category').forEach(d => d.ontoggle = () => d.open ? openProfile.add(d.dataset.category) : openProfile.delete(d.dataset.category));
+    document.querySelectorAll('[data-profile-id]').forEach(input => {
+      input.onchange = () => { if (input.value.trim()) post({do:'me',action:'set',id:input.dataset.profileId,text:input.value.trim()}); };
+      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } };
+    });
+    document.querySelectorAll('[data-profile-drop]').forEach(b => b.onclick = () => undoable({do:'me',action:'drop',id:b.dataset.profileDrop}, `[data-profile-drop="${CSS.escape(b.dataset.profileDrop)}"]`, 'Detail deleted.'));
+    document.querySelectorAll('[data-profile-add]').forEach(input => {
+      const add = () => { if (input.value.trim()) post({do:'me',action:'add',category:input.dataset.profileAdd,text:input.value.trim()}); };
+      input.nextElementSibling.onclick = add; input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+    });
+    const sourceName = {you:'you',contacts:'contacts',mail:'mail',learned:'learned'};
+    $('profileSources').innerHTML = Object.keys(sourceName).filter(source => sourceCounts[source]).map(source =>
+      `<button class="btn red" data-profile-source="${source}">Forget everything from ${sourceName[source]} · ${sourceCounts[source]}</button>`).join('');
+    document.querySelectorAll('[data-profile-source]').forEach(b => b.onclick = () => post({do:'me',action:'forget-source',source:b.dataset.profileSource}));
+    const imported = (sourceCounts.contacts || 0) + (sourceCounts.mail || 0);
+    $('profileImport').textContent = imported ? 'Refresh' : 'Import from your Mac';
+    if (imported && !$('profileStatus').textContent) $('profileStatus').textContent = `${sourceCounts.contacts || 0} from Contacts · ${sourceCounts.mail || 0} from Mail`;
+  }
+  $('profileImport').onclick = () => { $('profileImport').disabled = true; $('profileStatus').textContent = 'Importing from Contacts and Mail…'; post({do:'profileImport'}); };
+  const SERVER = ['apiBase', 'apiKey', 'apiModel', 'agentApiModel'];   // Intelligence → Custom server, saved like About you
+  const probe = () => {   // ask the saved server for its models; st.models says whether it answered
+    $('srvnote').textContent = P.apiBase ? 'Checking the server…' : 'Needs vision for screen tasks.';
+    if (P.apiBase) post({ do: 'models' });
+  };
+  SERVER.forEach(k => { const e = $(k); e.onchange = () => { set(k, e.value.trim()); if (['apiBase', 'apiKey'].includes(k)) probe(); };
+    e.onkeydown = ev => { if (ev.key === 'Enter') e.blur(); }; });
+  ['apiModel', 'agentApiModel'].forEach(k => $(k).onfocus = () => { if (P.apiBase) post({ do: 'models' }); });
+
+  // Apps: every installed app; suggested ones start ticked. Clover.swift asks macOS about the ticked ones in one go.
+  let APPS = [], pick = null, asking = 0, total = 0, view = 'key';
+  function appRow(a) {
+    const end = a.status === 'allowed' ? '<span class="pill ok">Allowed</span>'
+      : a.status === 'blocked' ? '<span class="pill no" data-do="automation" title="macOS won’t ask again. Turn it on in System Settings.">Blocked · Fix</span>'
+      : a.status === 'asking' ? '<span class="pill wait">Asking…</span>'
+      : `<input type="checkbox" class="ck" data-id="${a.id}" ${pick.has(a.id) ? 'checked' : ''} aria-label="Allow ${esc(a.name)}">`;
+    return `<label class="row app"><img src="${a.icon}" alt=""><div class="t"><b>${esc(a.name)}</b></div>${end}</label>`;
+  }
+  function paintApps() {
+    // Key Apps: the usual ones, with Select all. All Apps and search: every app, ticked one by one (no 100-box surprise).
+    const q = $('appq').value.trim().toLowerCase();
+    const shown = q ? APPS.filter(a => a.name.toLowerCase().includes(q)) : view === 'key' ? APPS.filter(a => a.suggested) : APPS;
+    const sel = !q && view === 'key' && shown.some(a => a.status === 'new') ? '<button class="all">Select all</button>' : '';
+    const title = q ? 'Matches' : view === 'key' ? 'Key apps' : `All apps · ${APPS.length}`;
+    $('applist').innerHTML = shown.length ? `<h3>${title}${sel}</h3><div class="group">${shown.map(appRow).join('')}</div>`
+      : '<div class="group"><div class="empty">No app matches.</div></div>';
+    document.querySelectorAll('#appview button').forEach(b => { const on = b.dataset.v === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    document.querySelectorAll('.ck').forEach(c => c.onchange = () => { c.checked ? pick.add(c.dataset.id) : pick.delete(c.dataset.id); count(); });
+    $('applist').querySelectorAll('h3 .all').forEach(b => b.onclick = () => { shown.filter(a => a.status === 'new').forEach(a => pick.add(a.id)); paintApps(); });
+    document.querySelectorAll('#applist [data-do]').forEach(b => b.onclick = e => { e.preventDefault(); post({ do: b.dataset.do }); });
+    count();
+  }
+  function count() {
+    const n = APPS.filter(a => a.status === 'new' && pick.has(a.id)).length;
+    $('allow').disabled = !asking && !n;
+    $('allow').classList.toggle('stop', asking > 0);
+    $('allow').textContent = asking ? `Stop · ${total - asking + 1} of ${total}` : n ? `Allow ${n} App${n > 1 ? 's' : ''}` : 'Allow';
+  }
+  $('appq').oninput = paintApps;
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => post({ do: 'grant', id: b.dataset.g }));
+  document.querySelectorAll('#appview button').forEach(b => b.onclick = () => { view = b.dataset.v; paintApps(); });
+  $('allow').onclick = () => {
+    if (asking) {   // stops now; the macOS box on screen still takes an answer, and the list refreshes when it's done
+      post({ do: 'stopAllow' }); asking = 0;
+      APPS.forEach(a => { if (a.status === 'asking') a.status = 'new'; });
+      return paintApps();
+    }
+    const ids = APPS.filter(a => a.status === 'new' && pick.has(a.id)).map(a => a.id);
+    asking = total = ids.length; count(); post({ do: 'allow', ids });
+  };
+
+  let expectedMeeting=null, savedMeetings=[], currentMeeting=null, meetingMarkdown='', selectedMeeting=0, meetingQueryTimer, detailScroll=0;
+  const meetingDate=s=>new Date(s*1000).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+  const meetingDuration=s=>s<60?`${Math.floor(s)} sec`:s<3600?`${Math.floor(s/60)} min`:`${Math.floor(s/3600)} hr ${Math.floor(s/60)%60} min`;
+  const meetingTime=s=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(n=>String(n).padStart(2,'0')).join(':');
+  const meetingNotice=text=>{ $('meetingmessage').textContent=text; $('meetingmessage').hidden=!text; };
+  function requestMeetings(){ clearTimeout(meetingQueryTimer);post({do:'meetings',query:$('meetingq').value.trim()}); }
+  function selectMeeting(index,focus=false){
+    const rows=[...$('meetinglist').querySelectorAll('.meetingrow')];selectedMeeting=Math.max(0,Math.min(index,rows.length-1));
+    rows.forEach((b,i)=>{b.classList.toggle('selected',i===selectedMeeting);b.tabIndex=i===selectedMeeting?0:-1});if(focus)rows[selectedMeeting]?.focus();
+  }
+  function paintMeetings(){
+    const query=$('meetingq').value.trim();$('meetingcount').textContent=`${savedMeetings.length} meeting${savedMeetings.length===1?'':'s'}${query?' found':''}`;
+    $('meetinglist').replaceChildren();
+    if(!savedMeetings.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=query?'No meetings match. Try another word or date.':'Saved meetings appear here.';$('meetinglist').append(empty);return;}
+    savedMeetings.forEach((m,i)=>{const b=document.createElement('button');b.className='meetingrow';b.setAttribute('role','listitem');
+      const title=document.createElement('b'),meta=document.createElement('small'),summary=document.createElement('span');title.textContent=m.title;
+      meta.textContent=[meetingDate(m.started),meetingDuration(m.duration),m.app].filter(Boolean).join(' · ');summary.textContent=m.summary?.split('\n')[0]||m.status;
+      b.append(title,meta,summary);b.onclick=()=>{expectedMeeting=m.id;selectMeeting(i);detailScroll=document.querySelector('main').scrollTop;post({do:'meetingOpen',id:m.id});};b.onfocus=()=>selectMeeting(i);$('meetinglist').append(b);
+    });selectMeeting(selectedMeeting);
+  }
+  function meetingBack(focus=true){expectedMeeting=null;currentMeeting=null;meetingMarkdown='';$('meetingbrowse').hidden=false;$('meetingdetail').hidden=true;meetingNotice('');document.querySelector('main').scrollTop=detailScroll;if(focus)selectMeeting(selectedMeeting,true);}
+  function openMeeting(m,markdown){
+    currentMeeting=m;meetingMarkdown=markdown;$('meetingbrowse').hidden=true;$('meetingdetail').hidden=false;meetingNotice('');
+    $('meetingtitle').textContent=m.title;$('meetingmeta').textContent=[meetingDate(m.started),meetingDuration(m.duration),m.app,m.status].filter(Boolean).join(' · ');
+    $('meetingsummary').textContent=m.summary||'A recap is not available yet. The transcript is below.';
+    $('meetingactionblock').hidden=!m.action_items?.length;$('meetingactions').textContent=(m.action_items||[]).map(t=>'• '+t).join('\n');
+    $('meetingnoteblock').hidden=!m.notes;$('meetingnotes').textContent=m.notes||'';
+    $('meetinganswerblock').hidden=!m.answers?.length;$('meetinganswers').textContent=(m.answers||[]).map(r=>(r.question||'')+'\n'+(r.lines||[]).join('\n')).join('\n\n');
+    $('meetingtranscript').replaceChildren();
+    for(const r of m.transcript||[]){const line=document.createElement('div');line.className='savedline';const time=document.createElement('time'),body=document.createElement('div'),speaker=document.createElement('b'),text=document.createElement('span');
+      time.textContent=meetingTime(r.seconds||0);speaker.textContent=(r.speaker||'Them')+(r.recovered?' · unfinished speech':'');text.textContent=r.text;body.append(speaker,text);line.append(time,body);$('meetingtranscript').append(line);}
+    if(!m.transcript?.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No speech captured.';$('meetingtranscript').append(empty);}
+    document.querySelector('main').scrollTop=0;$('meetingtitle').focus();
+  }
+  $('meetingq').oninput=()=>{clearTimeout(meetingQueryTimer);meetingQueryTimer=setTimeout(requestMeetings,160)};
+  $('meetingback').onclick=()=>meetingBack();
+  $('meetingcopy').onclick=()=>post({do:'meetingCopy',text:meetingMarkdown});
+  $('meetingexport').onclick=()=>{if(currentMeeting)post({do:'meetingExport',id:currentMeeting.id})};
+  $('meetingdelete').onclick=()=>{if(currentMeeting)post({do:'meetingDelete',id:currentMeeting.id})};   // native confirmation owns the deletion
+  document.addEventListener('keydown',e=>{
+    if(!$('meetings').classList.contains('on'))return;
+    if(e.metaKey&&e.key.toLowerCase()==='f'){e.preventDefault();if(currentMeeting)meetingBack(false);$('meetingq').focus();$('meetingq').select();return;}
+    if(e.key==='Escape'){e.preventDefault();if(currentMeeting)meetingBack();else if($('meetingq').value){$('meetingq').value='';requestMeetings();}else $('meetingq').blur();return;}
+    if(currentMeeting||e.target.closest?.('textarea')||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();selectMeeting(selectedMeeting+(e.key==='ArrowDown'?1:-1),true);}
+    if(e.key==='Enter'&&e.target===$('meetingq')){e.preventDefault();$('meetinglist').querySelectorAll('.meetingrow')[selectedMeeting]?.click();}
+  });
+
+  let feedbackTimer,feedbackRevision=0;
+  function feedbackInvalidate(){clearTimeout(feedbackTimer);feedbackRevision++;$('feedbackopen').disabled=true;$('feedbackbody').textContent='Preparing preview…';post({do:'feedbackInvalidate'});}
+  function feedbackRequest(){post({do:'feedbackPreview',include:$('feedbackinclude').checked,text:$('feedbacktext').value,revision:feedbackRevision});}
+  function feedbackPreview(){feedbackInvalidate();feedbackRequest();}
+  $('feedbackinclude').onchange=feedbackPreview;
+  $('feedbacktext').oninput=()=>{feedbackInvalidate();feedbackTimer=setTimeout(feedbackRequest,300);};
+  $('feedbackopen').onclick=()=>post({do:'feedbackOpen'});
+  window.st = {
+    feedback(result){if(result.revision!==feedbackRevision)return;if(result.error){$('feedbackbody').textContent=result.error;$('feedbackopen').disabled=true;return;}if(result.include!==$('feedbackinclude').checked)return;$('feedbackbody').textContent=result.body;$('feedbackopen').disabled=false;},
+    profileImport(result) {
+      $('profileImport').disabled = false;
+      const errors = result.errors || [], counts = result.counts || {}, failed = errors.map(e => ({contacts: 'Contacts', mail: 'Mail'}[e] || e)).join(' and ');
+      $('profileStatus').textContent = errors.length === 2 ? 'Couldn’t read Contacts or Mail. Nothing changed. '
+        : `${counts.contacts || 0} from Contacts · ${counts.mail || 0} from Mail${errors.length ? ` · Couldn’t read ${failed}. ` : ''}`;
+      const denied = errors.filter(e => result.errorReasons?.[e] === 'automation');
+      if (errors.some(e => !denied.includes(e))) $('profileStatus').append(' Try importing again. ');
+      if (denied.length) {
+        const names = denied.map(e => ({contacts: 'Contacts', mail: 'Mail'}[e] || e)).join(' and ');
+        const fix = document.createElement('button'); fix.className = 'btn'; fix.textContent = `Allow ${names} in Automation`;
+        fix.onclick = () => post({ do: 'automation' }); $('profileStatus').append(fix);
+      }
+    },
+    motion(on){document.body.classList.toggle('reduce',on)},
+    models(result) {   // Ignore answers from a server or credential that has since changed.
+      if (result.base !== P.apiBase || result.key !== (P.apiKey || '')) return;
+      const list = result.list;
+      if (P.apiBase) $('srvnote').textContent = list.length ? `Found ${list.length} model${list.length > 1 ? 's' : ''}.`
+        : 'No models found there. You can still type one.';
+      $('apimodels').innerHTML = list.map(m => `<option value="${esc(m)}">`).join('');
+      if (list.length && !P.apiModel && document.activeElement !== $('apiModel')) set('apiModel', list[0]);
+    },
+    providerTest(r) {   // Test Connection: did the saved provider answer?
+      $('provtest').disabled = false; provNote(r.text || (r.ok ? 'Connected.' : 'Couldn’t connect.'), r.ok ? 'ok' : 'bad');
+    },
+    providerModels(r) {   // Load Models: every model fields' suggestions, for the provider still chosen
+      $('provmodelsbtn').disabled = false;
+      if (r.provider !== (P.provider || 'anthropic')) return;
+      const list = r.list || [];
+      $('provmodels').replaceChildren(...list.map(m => Object.assign(document.createElement('option'), { value: m })));
+      provNote(list.length ? `Found ${list.length} model${list.length > 1 ? 's' : ''}. Pick one in a model field.` : 'No models listed. You can still type one.', list.length ? 'ok' : '');
+    },
+    local(list) {
+      const found = !P.apiBase && list[0], row = $('localserver'); row.hidden = !found;
+      if (!found) return;
+      $('localname').textContent = found.name; $('uselocal').textContent = `Use ${found.name}`;
+      $('uselocal').onclick = () => { set('client', 'claude'); set('apiBase', found.base); if (found.models[0]) set('apiModel', found.models[0]); row.hidden = true; };
+    },
+    meetings(result){
+      if(result.error){meetingNotice(result.error);$('meetingcount').textContent='Could not load meetings.';return;}
+      if(result.notice){meetingNotice(result.notice);return;}
+      if(result.deleted){if(currentMeeting?.id===result.deleted)meetingBack(false);requestMeetings();return;}
+      if(result.meeting){if(expectedMeeting===result.meeting.id)openMeeting(result.meeting,result.markdown);return;}
+      if(Array.isArray(result.meetings)){if(result.query!==undefined&&result.query!==$('meetingq').value.trim())return;savedMeetings=result.meetings;selectedMeeting=0;paintMeetings();}
+    },
+    walk(id) { document.querySelectorAll('#perms .row, #agentsetup .row').forEach(r => r.classList.toggle('now', !!id && !!r.querySelector(`[data-g="${id}"]`))); },   // Enable All: the step it is on
+  connectors(c) { const n = c.connected.length, s = c.signin.length; document.getElementById('conntext').textContent = n ? c.connected.slice(0, 3).join(', ') + (n > 3 ? ` and ${n - 3} more` : '') + ' connected' + (s ? ` · ${s} need sign-in` : '') : s ? `${s} need sign-in` : 'Gmail, Drive and more.'; connected = n > 0; },
+  perms(p) {   // each row shows Allowed or its Allow button
+      document.querySelectorAll('[data-g]').forEach(b => { b.hidden = !!p[b.dataset.g]; b.previousElementSibling.hidden = !p[b.dataset.g]; });
+    },
+    notice(n) { showNotice(n.text); },
+    flush() { return flush(false); },   // the window is closing: Clover.swift runs the waiting deletion
+    tab(name) { openSection(name); },
+    reveal(item) { want = item; reveal(); },
+    apps(list) {
+      if (asking) return;
+      if (!pick) pick = new Set(list.filter(a => a.suggested && a.status === 'new').map(a => a.id));
+      APPS = list; paintApps();
+    },
+    appStatus([id, status]) {
+      const a = APPS.find(a => a.id === id); if (!a) return;
+      a.status = status; if (status !== 'asking') { asking = Math.max(0, asking - 1); pick.delete(id); }
+      paintApps();
+    },
+    allowDone() { asking = 0; post({ do: 'apps' }); },
+    agents({ count }) { $('agentcount').textContent = count ? count + ' running' : ''; $('agentsnav').setAttribute('aria-label', count ? `Open Agents, ${count} running` : 'Open Agents'); },
+    dictation(d) { dictations = d; paintDictation(); },
+    whisper(s) { W = s; paintWhisper(); },
+    globe(on) { $('globefix').hidden = !on; },   // fn alone also fires macOS's own 🌐 action
+    load(d) {
+      P = {talkMode: 'hold', dictateMode: 'verbatim', dictateHotkeyLabel: '', microphone: 'automatic', whisperModel: 'turbo', whisperLanguage: 'auto', meetingSave: true, meetingSummary: true, client: 'claude',
+        volume: .16, soundPack: 'clover', handsFreeSpeak: true, voiceCommands: true, handsFreeChime: true, gestures: true, ...DEFAULTS, ...d.prefs}; recording = '';
+      if (!['claude', 'antigravity', 'direct'].includes(P.client)) P.client = 'claude';   // an old Devin or Pi choice reads as Claude Code
+      P.routines = d.routines || []; paintRoutines();
+      $('shortcut').classList.remove('rec'); $('change').textContent = 'Change Shortcut'; $('dictatechange').classList.remove('rec');
+      hotkeyTaken = !!d.hotkeyTaken; dictateHotkeyTaken = !!d.dictateHotkeyTaken; if ($('schint').className !== 'warn') $('schint').className = hotkeyTaken ? 'taken' : '';
+      $('ver').textContent = $('aboutver').textContent = d.version ? 'Version ' + d.version : 'Clover';
+      $('autoUpdateRow').hidden = $('checkUpdate').hidden = !!d.managedUpdates;
+      $('sharingUnavailable').hidden = !d.sharingUnavailable;
+      $('updateTitle').textContent = d.managedUpdates ? 'Updates are managed by Nix' : 'Check for updates';
+      $('upstatus').textContent = d.update || 'Never checked this session.';
+      if (d.mics) this.mics(d.mics);
+      this.globe(d.globeTaken);
+      paint(); if (!P.apiBase) post({do:'localServers'}); if (d.state) state(d.state);
+    },
+    mics(list) {
+      const select = document.querySelector('[data-k="microphone"]'), value = P.microphone;
+      select.replaceChildren(new Option('Automatic (recommended)', 'automatic'), ...list.map(m => new Option(m.name, m.uid)));
+      select.value = [...select.options].some(o => o.value === value) ? value : 'automatic';
+    },
+    rec(m) { if (recording === 'dictate') /^Add/.test(m) || !m ? showKeys('', m || 'Type Shortcut') : showKeys(m); else if (recording) /^Add/.test(m) ? showCaps('', m) : showCaps(m, m ? '' : 'Press your shortcut'); },   // held modifiers, live
+    taken(kind, own) {   // own: the keys are Clover's other shortcut
+      const dictate = kind === 'dictate', line = $(dictate ? 'dictatehint' : 'schint');
+      line.textContent = own ? `That’s already your ${dictate ? 'Clover' : 'dictation'} shortcut. Kept your old one.` : 'Another app already uses that shortcut. Kept your old one.'; line.className = 'warn';
+      setTimeout(() => { line.className = ''; paint(); if (!dictate) { $('schint').className = hotkeyTaken ? 'taken' : ''; $('schint').textContent = shortcutHint(); } }, 4000);
+    },
+    state,
+  };
+</script>
+</body></html>

@@ -82,7 +82,7 @@ final class FinderActions {
         var error: NSDictionary?
         let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
         guard let result, error == nil else {
-            throw Failure("Could not read the Finder selection. Select files in Finder and allow AION to control Finder when macOS asks.")
+            throw Failure("Could not read the Finder selection. Select files in Finder and allow Zuno to control Finder when macOS asks.")
         }
         guard result.numberOfItems > 0 else { throw Failure("Select the files in Finder first.") }
         return (1...result.numberOfItems).compactMap { result.atIndex($0)?.stringValue }.compactMap {
@@ -115,7 +115,7 @@ final class FinderActions {
         case .trashSelection:
             return .move(try snapshots(selection), into: nil)
         case .undo:
-            guard !receipts.isEmpty else { throw Failure("There is no recent AION file move or Trash action to undo.") }
+            guard !receipts.isEmpty else { throw Failure("There is no recent Zuno file move or Trash action to undo.") }
             return .undo
         }
     }

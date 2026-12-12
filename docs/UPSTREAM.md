@@ -30,3 +30,29 @@ scripts. The original settings navigation, panels and orb modes are used.
 Unported services have disabled controls. The bridge accepts only AION's
 supported actions and settings. The original shell, agent runner,
 credentials, updater and login items are not shipped.
+
+Zavrix 0.4 retains the same five pinned UI assets, their licenses and the restricted native bridge. Its overlay is an AppKit utility panel. Its Settings window uses the Atticus tabs with native bindings for Zavrix's local capabilities.
+
+Zuno 0.5 adapts the selected-device AVCaptureSession approach and PCM buffer
+conversion from `Atticus.swift` at [73822cb2](https://github.com/SaarthurR/atticus-mac/tree/73822cb07b2c3404e2e6876d659a27f49f4005b4)
+into `Sources/MicrophoneCapture.swift`. The pinned web assets and MIT notices
+continue to ship. Clover at `6a61800f0ce7f9aa47696c81ffae052e41605138` served as
+a reference for the configurable OpenAI-compatible request format. Zuno
+routes proposed actions through its own app resolver and confirmation dialog.
+
+Zuno 0.6 packages Clover’s original `ui/sounds/Pip.wav` from
+`6a61800f0ce7f9aa47696c81ffae052e41605138` as `Resources/Pip.wav`. The
+existing Clover MIT notice ships with it. Its optional window-sharing setting
+follows Atticus’s `applySharing` approach from `73822cb07b2c3404e2e6876d659a27f49f4005b4`.
+
+Zuno 0.7 uses Clover's pinned on-device SFSpeechRecognizer wake configuration, partial results and 50-second renewal, with a Zuno audio buffer for continuous commands. The Whisper catalog, hashes, download management and WAV encoding in Sources/Whisper.swift are adapted from the same Clover.swift revision. Inference uses the local whisper-cli executable with fixed arguments. The Settings bridge retains the pinned Atticus sidebar, styles and translations and renders Zuno controls. No upstream personal configuration is imported.
+
+## Zuno 1.0
+
+The active macOS build stages the runtime, native source, original UI and
+sound assets from `vendor/clover` at
+`6a61800f0ce7f9aa47696c81ffae052e41605138`. The Clover source and its MIT
+license and third-party notices are preserved byte-for-byte. The build-time
+patches live in `scripts/stage-clover.py`. They cover the Zuno identity and
+wake-name variants, app name aliases, isolated config and notification names,
+and explicit login and release controls.

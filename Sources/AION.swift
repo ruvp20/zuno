@@ -15,7 +15,7 @@ enum CommandError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsupported: return "Supported commands are “open <app>” and “bring up <app>”."
+        case .unsupported: return "I couldn’t plan that command. Try “open GitHub”, “quit GitHub”, or “what time is it?”."
         case .missing(let name): return "No installed app matched “\(name)”."
         case .ambiguous(let name): return "More than one installed app matched “\(name)”."
         case .launchUnverified: return "The system did not confirm that the requested app is running."
@@ -25,8 +25,10 @@ enum CommandError: LocalizedError {
 
 func normalizedCommand(_ text: String) -> String {
     text.trimmingCharacters(in: .whitespacesAndNewlines)
-        .replacingOccurrences(of: #"(?i)^(?:hey (?:aion|ion|jarvis)[, ]+)?(?:please |can you |could you )?"#,
+        .replacingOccurrences(of: #"(?i)^(?:hey[\s,.!–—-]+(?:zuno|zoo[ -]?no|zavrix|aion|ion|jarvis)[\s,.!?:–—-]+)?(?:(?:please|can you|could you|would you)\s+)*"#,
                               with: "", options: .regularExpression)
+        .replacingOccurrences(of: #"(?i)(^|\b(?:and then|and|then|before|after)\s+)(open|quit|close|exit|launch|start|bring up|minimi[sz]e|maximi[sz]e|restore),[ \t]*"#,
+                              with: "$1$2 ", options: .regularExpression)
         .replacingOccurrences(of: #"[.?!]+$"#, with: "", options: .regularExpression)
 }
 
@@ -36,7 +38,7 @@ func appName(in text: String) throws -> String {
     var target = ""
     if lower.hasPrefix("get "), lower.hasSuffix(" running"), command.count > 12 {
         target = String(command.dropFirst(4).dropLast(8))
-    } else if let prefix = ["open ", "bring up ", "launch ", "start "].first(where: lower.hasPrefix) {
+    } else if let prefix = ["open up ", "open ", "pull up ", "bring up ", "launch ", "start "].first(where: lower.hasPrefix) {
         target = String(command.dropFirst(prefix.count))
     }
     if target.lowercased().hasPrefix("my ") { target = String(target.dropFirst(3)) }
@@ -45,43 +47,55 @@ func appName(in text: String) throws -> String {
     return target
 }
 
-func resolve(_ name: String, among apps: [URL]) throws -> AppOpenPlan {
+func resolve(_ name: String, among apps: [URL], spokenNames: [String: String] = SpokenNames.vocabulary()) throws -> AppOpenPlan {
+    let entries: [(URL, [String])] = apps.map { app in
+        #if os(macOS)
+        let bundle = Bundle(url: app)
+        let names = [app.deletingPathExtension().lastPathComponent,
+                     bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+                     bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String]
+        #else
+        var names: [String?] = [app.deletingPathExtension().lastPathComponent]
+        #if os(Linux)
+        if let contents = try? String(contentsOf: app, encoding: .utf8),
+           let line = contents.split(separator: "\n").first(where: { $0.hasPrefix("Name=") }) {
+            names.append(String(line.dropFirst(5)))
+        }
+        #endif
+        #endif
+        return (app, Array(Set(names.compactMap { $0 })))
+    }
     func matches(_ candidate: String) -> [URL] {
-        apps.filter { app in
-            #if os(macOS)
-            let bundle = Bundle(url: app)
-            let names = [app.deletingPathExtension().lastPathComponent,
-                         bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
-                         bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String]
-            #else
-            var names: [String?] = [app.deletingPathExtension().lastPathComponent]
-            #if os(Linux)
-            if let contents = try? String(contentsOf: app, encoding: .utf8),
-               let line = contents.split(separator: "\n").first(where: { $0.hasPrefix("Name=") }) {
-                names.append(String(line.dropFirst(5)))
-            }
-            #endif
-            #endif
-            return names.compactMap { $0 }.contains {
-                $0.compare(candidate, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-            }
+        entries.compactMap { app, labels in
+            labels.contains { $0.compare(candidate, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame } ? app : nil
         }
     }
 
+    let aliases = ["chrome": "Google Chrome", "vs code": "Visual Studio Code",
+                   "vscode": "Visual Studio Code", "github": "GitHub Desktop",
+                   "git hub": "GitHub Desktop", "git hub desktop": "GitHub Desktop",
+                   "code": "Visual Studio Code", "terminal app": "Terminal",
+                   "settings": "System Settings", "my editor": UserDefaults.standard.string(forKey: "editor") ?? "",
+                   "editor": UserDefaults.standard.string(forKey: "editor") ?? ""]
     var choices = matches(name)
+    if choices.isEmpty, ["zavrix", "aion", "ion"].contains(name.lowercased()) { choices = matches("Zuno") }
     if choices.isEmpty, name.lowercased().hasSuffix(" browser") {
         choices = matches(String(name.dropLast(" browser".count)))
     }
     if choices.isEmpty {
-        let aliases = ["chrome": "Google Chrome", "vs code": "Visual Studio Code",
-                       "vscode": "Visual Studio Code", "github": "GitHub Desktop",
-                       "git hub": "GitHub Desktop", "git hub desktop": "GitHub Desktop",
-                       "code": "Visual Studio Code", "terminal app": "Terminal",
-                       "settings": "System Settings", "my editor": UserDefaults.standard.string(forKey: "editor") ?? "",
-                       "editor": UserDefaults.standard.string(forKey: "editor") ?? ""]
         let key = name.lowercased().replacingOccurrences(of: #" (app|browser)$"#, with: "", options: .regularExpression)
         if let fullName = aliases[key], !fullName.isEmpty { choices = matches(fullName) }
         if choices.isEmpty, key != name.lowercased() { choices = matches(key) }
+    }
+    if choices.isEmpty, SpokenNames.valid(name), let canonical = spokenNames[SpokenNames.key(name)] { choices = matches(canonical) }
+    if choices.isEmpty {
+        let alternateNames = Dictionary(grouping: aliases, by: { SpokenNames.key($0.value) })
+        let candidates = entries.map { app, labels in
+            let shorthand = labels.flatMap { alternateNames[SpokenNames.key($0)]?.map(\.key) ?? [] }
+            return (app, labels + shorthand)
+        }
+        let query = name.replacingOccurrences(of: #"(?i) (app|browser)$"#, with: "", options: .regularExpression)
+        choices = SpokenNames.nearest(query, candidates: candidates)
     }
     guard let target = choices.first else { throw CommandError.missing(name) }
     guard choices.count == 1 else { throw CommandError.ambiguous(name) }
@@ -95,6 +109,7 @@ func installedApps() -> [URL] {
                        "/System/Cryptexes/App/System/Applications",
                        files.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path]
     var apps = Set<URL>()
+    if Bundle.main.bundleURL.pathExtension == "app" { apps.insert(Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL) }
     for path in directories {
         guard let entries = files.enumerator(at: URL(fileURLWithPath: path),
                                              includingPropertiesForKeys: [.isDirectoryKey],

@@ -4,21 +4,72 @@ import Speech
 @main @MainActor
 struct SpeechTest {
     static func main() async throws {
+        precondition(WakePhrase.command("Hey Zuno!") == "")
+        precondition(WakePhrase.command("Hey — Zoo no, open GitHub") == "open GitHub")
+        precondition(WakePhrase.command("Hey Zunoish, open GitHub") == nil)
+        precondition(WakePhrase.command("I heard someone say hey Zuno") == nil)
+        precondition(WakePhrase.command("Hey Sam, time?", name: "Sam") == "time?")
+        precondition(WakePhrase.command("Hey Zuno, time?", name: "Sam") == nil)
+        precondition(WakePhrase.command("Zuno!") == "")
+        precondition(WakePhrase.command("Zuno, open GitHub") == "open GitHub")
+        precondition(WakePhrase.command("Zoo no, open Notes") == "open Notes")
+        precondition(WakePhrase.command("Zunoish") == nil)
+        precondition(WakePhrase.command("ion engines") == nil)
+        precondition(WakePhrase.command("I was telling Zuno something") == nil)
+        precondition(WakePhrase.command("Sam, open Notes", name: "Sam") == "open Notes")
+        precondition(WakePhrase.command("Zuno, open Notes", name: "Sam") == nil)
+        func timed(_ parts: [(String, Int64)]) -> AttributedString {
+            var text = AttributedString()
+            for (word, start) in parts {
+                var part = AttributedString(word)
+                part.audioTimeRange = CMTimeRange(start: CMTime(value: start, timescale: 100),
+                                                   duration: CMTime(value: 20, timescale: 100))
+                text += part
+            }
+            return text
+        }
+        var listener = WakeListener(name: "Zuno")
+        let partial = timed([("Background.", 0), (" Zuno", 110)])
+        precondition(listener.command(in: partial, alternatives: []) == "")
+        let revised = timed([("Background.", 0), (" Zoo", 109), (" open", 138), (" Notes", 165)])
+        precondition(listener.command(in: revised, alternatives: []) == "open Notes")
+        var alternativeListener = WakeListener(name: "Zuno")
+        let primary = timed([("Zoo", 0), (" open", 30), (" Notes", 60)])
+        let alternative = timed([("Zuno", 0), (" quit", 30), (" Notes", 60)])
+        precondition(alternativeListener.command(in: primary, alternatives: [alternative]) == "open Notes")
+        precondition(WakePhrase.commandAfterHandoff("Hey, Zulu, open Chrome.", name: "Zuno") == "open Chrome.")
+        precondition(WakePhrase.commandAfterHandoff("open Zulu", name: "Zuno") == "open Zulu")
+        precondition(WakePhrase.command("Hey, Zulu, open Chrome.") == nil)
+        var wakes = 0
         let voice = Voice()
+        voice.onWake = { wakes += 1 }
         let feed = try await voice.prepare(locale: Locale(identifier: "en-US"), wake: true)
-        let file = try AVAudioFile(forReading: URL(fileURLWithPath: ".build/wake.aiff"))
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: CommandLine.arguments[1]))
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1024)!
         voice.onError = { message in print(message); exit(1) }
         voice.onFinal = { text in
             print("Final transcript:", text)
-            guard text.lowercased().contains("github"), text.lowercased().contains("notes"), WakePhrase.command(text) == nil else { exit(1) }
+            let apps = ["GitHub Desktop", "Notes", "Google Chrome"].map { URL(fileURLWithPath: "/Fixtures/" + $0 + ".app") }
+            guard wakes == 1, WakePhrase.command(text) == nil,
+                  let plans = try? Catalog.steps(text, apps: apps, search: .off, spokenNames: SpokenNames.vocabulary()) else { exit(1) }
+            let targets = plans.compactMap { step in
+                if case .open(let plan) = step { return plan.target }
+                return nil
+            }
+            let expected: [URL]
+            switch CommandLine.arguments.last {
+            case "--notes-only": expected = [apps[1]]
+            case "--chrome-github": expected = [apps[2], apps[0]]
+            default: expected = [apps[0], apps[1]]
+            }
+            guard plans.count == expected.count, targets == expected else { exit(1) }
             exit(0)
         }
         while file.framePosition < file.length {
             try file.read(into: buffer)
             feed.append(buffer)
         }
-        voice.finish()
+        // The normal wake listener must submit after a pause, without a manual finish.
         try await Task.sleep(for: .seconds(15))
         exit(1)
     }

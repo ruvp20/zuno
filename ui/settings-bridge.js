@@ -1,56 +1,190 @@
+// Zuno's native Settings bridge uses the pinned Atticus window, navigation and styles.
 (() => {
-    const settings = window.webkit.messageHandlers.st;
-    const send = (action, key, value) => settings.postMessage({aion:action, key, value});
-    const supported = {
-        wakeWord: 'wake', autoMinimize: 'autoMinimize', fullFold: 'fullFold',
-        aionLocale: 'locale', aionProvider: 'provider', aionModel: 'model',
-        aionEditor: 'editor', aionSearch: 'search', aionFloat: 'float'
-    };
-    const nativeActions = new Set(['github','quit']);
-    const keyOf = node => node.closest('[data-k]')?.dataset.k;
-    const ready = () => {
-        document.querySelectorAll('main button, main input, main select, main textarea, main a[data-do], #agentsnav, #change').forEach(node => {
-            if (supported[keyOf(node)] || nativeActions.has(node.dataset.do)) return;
-            if (node.tagName === 'BUTTON' && node.closest('#apps') && node.id === 'appsback') return;
-            node.disabled = true;
-            node.setAttribute('aria-disabled', 'true');
-            node.title = 'Unavailable in this AION build';
+    const $ = id => document.getElementById(id);
+    const send = message => window.webkit.messageHandlers.st.postMessage(message);
+    const main = document.querySelector('main');
+    const keys = {wakeWord:'wake', wakeWordName:'wakeName'};
+    let data = {}, page = 'general', lastLanguage;
+    const row = (label, control, help = '') => '<div class="row"><div class="t"><b>' + label + '</b><span>' + help + '</span></div>' + control + '</div>';
+    const group = (label, rows) => '<h3>' + label + '</h3><div class="group">' + rows + '</div>';
+    const button = (id, title) => '<button class="btn" id="' + id + '">' + title + '</button>';
+    const field = (id, label, placeholder = '', stored = false) => '<input class="field" id="' + id + '" aria-label="' + label + '" placeholder="' + placeholder + '"' + (stored ? ' data-k="' + id + '"' : '') + '>';
+    const check = (key, label, help) => row(label, '<label class="sw"><input type="checkbox" aria-label="' + label + '" data-k="' + key + '"></label>', help);
+    const select = (key, label, options = []) => row(label, '<select data-k="' + key + '" aria-label="' + label + '">' + options.map(([k,v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select>');
+    const range = (key, label, min, max, step) => row(label, '<output id="' + key + 'Out"></output><input aria-label="' + label + '" data-k="' + key + '" type="range" min="' + min + '" max="' + max + '" step="' + step + '">');
+    const pane = (id, label, desc, content) => '<section id="' + id + '"><h1>' + label + '</h1><p class="lede">' + desc + '</p>' + content + '</section>';
+    const list = id => '<div class="group" id="' + id + '"></div>';
+    const languages = [['auto','Automatic'],['en','English'],['it','Italiano'],['es','Español'],['fr','Français'],['de','Deutsch']];
+    $('agentsnav').dataset.s = 'agents';
+    main.innerHTML = [
+        pane('general','General','Your shortcut. Your way to talk.',
+            group('Shortcut',row('Your shortcut',button('change','Change Shortcut') + button('resetHotkey','Use Default'),'<span id="shortcut"></span>') +
+                row('Shortcut behavior','<div class="seg" role="group" data-k="talkMode"><button data-v="hold">Hold to talk</button><button data-v="toggle">Press to toggle</button></div>') +
+                check('typeImmediately','Type right away','Open the text field when you use the shortcut.') +
+                check('pointerRing','Circle preview','Flash a ring around the pointer when voice input starts.') +
+                row('My editor', field('editor','My editor','Installed app name',true)) + select('search','Web search service')) +
+            group('Scheduled routines',row('Local commands',button('editRoutines','Manage routines'),'Run a saved command at a time you choose while Zuno is open.')) +
+            group('Zuno',check('login','Open at login') + check('warmModel','Keep Apple Intelligence ready','Preload the on-device language model when available.') +
+                check('menuIcon','Show in menu bar') + select('uiLanguage','Interface language',languages) + check('paused','Pause Zuno') + row('Quit Zuno',button('quit','Quit')))),
+        pane('voice','Voice &amp; Sound','How Zuno hears you and talks back.',
+            group('Listening',select('microphone','Microphone') + select('locale','On-device speech language') +
+                row('Wake word',field('wakeWordName','Wake name','Zuno',true) + '<label class="sw"><input aria-label="Wake word" type="checkbox" data-k="wakeWord"></label>','<span id="wakeStatus" role="status"></span><br><span id="detector"></span>') +
+                select('speechModel','Speech model',[['speech','Apple Speech'],['whisper','Whisper · whisper.cpp']])) +
+            '<div id="whisperPanel">' + group('Local Whisper',select('whisperModel','Whisper model',[['small','Small · 190 MB'],['turbo','Turbo · 574 MB'],['large','Large v3 · 1.1 GB']]) +
+                select('whisperLanguage','Language',languages.concat([['hi','Hindi'],['ja','Japanese'],['zh','Chinese'],['pt','Portuguese']])) +
+                row('Model files',button('whisperInstall','Set up whisper.cpp') + button('whisperDownload','Download') + button('whisperCancel','Cancel download') + button('whisperDelete','Remove model'),'<span id="whisperStatus"></span>')) + '</div>' +
+            group('Voice and sounds',check('speak','Read answers aloud') + row('Test voice',button('testVoice','Test voice')) + range('voiceRate','Voice speed',120,300,1) +
+                check('listeningCue','Listening sound','Play the Pip when Zuno hears its name or the microphone is ready.') +
+                row('Listening sound',button('zunoTestCue','Play Pip')) + range('volume','Sound volume',0,0.6,0.01))),
+        pane('box','Box &amp; Display','Your answer box. Your screen.',group('Answer box',check('float','Keep the orb above other windows') +
+            check('followPointer','Follow my pointer','Open on the display containing the pointer.') + check('autoMinimize','Automatically minimize the box') +
+            check('fullFold','More info when minimized')) + group('Screen',row('Share a window or display',button('zunoPickScreen','Choose screen…'),'Preview a frame, read its text, or ask a vision model.') + check('hideWhenSharing','Hide from screen sharing','Applies in compatible capture apps.'))),
+        pane('brain','Intelligence','Choose how Zuno answers. App commands run locally.', group('Answer provider',select('provider','AI provider') +
+            '<div id="ollamaPanel">' + row('Local Ollama model',field('model','Local Ollama model','Model ID',true)) + '</div><div id="apiPanel">' +
+            row('API base URL',field('apiBase','API base URL','https://provider.example/v1',true)) + row('Model',field('apiModel','API model','Model ID',true)) +
+            row('API key',button('apiKey','Set or remove key'),'Stored in Keychain for this endpoint.') + check('aiActions','Suggest app actions','Review an AI suggestion before Zuno executes it.') + '</div>')),
+        pane('agents','Agents','Save a local command or a sequence of commands. Zuno can run it on demand or at a daily time.',
+            group('New routine',row('Name',field('routineName','Routine name','Morning apps')) + row('Command',field('routineText','Command','Open Chrome then open Notes')) +
+                row('Daily time','<input type="time" id="routineTime" aria-label="Optional daily time">','Leave empty to run on demand.') + row('Save routine',button('saveRoutine','Save'))) + '<h3>Saved routines</h3>' + list('routines')),
+        pane('dictation','Dictation','Speak for up to one minute. Finish to copy the transcript to your clipboard.',
+            group('Dictate',row('Microphone',button('dictate','Start dictation')) + check('saveDictations','Save dictation history','Keep transcripts on this Mac.')) +
+            '<h3>History</h3>' + list('dictations')),
+        pane('meetings','Meetings','Keep meeting notes on this Mac. Record a microphone clip of up to one minute or write a note.',
+            group('Meeting note',row('Title',field('meetingName','Meeting title','Meeting title')) + row('Notes','<textarea id="note" class="field" aria-label="Meeting notes"></textarea>') +
+                row('Save notes',button('saveNote','Save note') + button('meetingClip','Record microphone clip'))) + '<h3>Saved meetings</h3>' + list('meetingEntries')),
+        pane('memory','Memory','Teach Zuno how you say app names.',group('Learning',check('learnNames','Learn from corrections','Remember a near-spelling when you correct a failed voice launch with a typed command.')) +
+            group('App names',row('Name Zuno hears',field('heardName','Name Zuno hears','Geet hub')) + row('Installed app',field('targetName','Installed app','GitHub Desktop')) +
+                row('Add name',button('saveAlias','Add'))) + list('aliases')),
+        pane('usage','Usage','The last five completed requests stay in memory for this session.',
+            group('History',row('Requests','<span id="stats"></span>') + row('Search',field('askq','Search asks and answers')) + row('Forget this conversation',button('clearRecent','Forget'))) + list('asklist')),
+        pane('account','Account &amp; Access','Review the macOS permissions used by Zuno.',
+            group('Permissions',[['mic','Microphone'],['speech','Speech Recognition'],['ax','Accessibility'],['screen','Screen Recording'],['auto','Automation']].map(([k,v]) => row(v,button('privacy-'+k,'Open Settings'),'<span id="perm-'+k+'"></span>')).join('')) +
+            group('AI access',row('Answer provider',button('configureProvider','Open Intelligence')))),
+        pane('about','About &amp; Updates','<span id="aboutver"></span>',group('Updates',row('Published releases',button('releases','View releases')) +
+            row('What’s new',button('whatsNew','Open build notes'))) + group('Zuno',row('Source code',button('github','Open source')))),
+        pane('feedback','Report feedback','Review what you want to include before opening a GitHub issue.',group('Feedback',
+            row('Your feedback','<textarea id="feedbacktext" class="field" maxlength="4000" aria-label="Your feedback"></textarea>') +
+            row('Include my last ask','<input type="checkbox" id="feedbackinclude" aria-label="Include my last ask">') + '<pre id="feedbackbody"></pre>' +
+            row('Issue draft',button('feedbackOpen','Copy and open GitHub')))),
+        '<section id="find"><h1>Search settings</h1><div class="group" id="results"></div></section>',
+        '<p class="note" id="nativeNotice" role="status"></p>'
+    ].join('');
+    const tab = id => {
+        if (!$(id)?.matches('section')) return;
+        page = id;
+        document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === id));
+        document.querySelectorAll('nav [data-s]').forEach(b => {
+            b.classList.toggle('on', b.dataset.s === id);
+            if (b.dataset.s === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
         });
-        document.querySelectorAll('main a[data-do][aria-disabled]').forEach(node => {
-            node.addEventListener('click', e => { e.stopImmediatePropagation(); e.preventDefault(); }, true);
-        });
-        document.querySelector('#brainlede').textContent = 'Choose how AION answers. Supported commands run locally.';
-        const wake = document.querySelector('[data-k=wakeWordName]');
-        if (wake) { wake.value = 'AION'; wake.readOnly = true; wake.disabled = false; }
-        const row = wake?.closest('.row');
-        const toggle = row?.querySelector('input[type=checkbox]');
-        if (toggle) { toggle.dataset.k = 'wakeWord'; toggle.disabled = false; }
-        for (const [pane, markup] of [
-            ['voice', '<div class="row"><div class="t"><b>On-device speech language</b></div><select aria-label="Speech language" data-k="aionLocale"></select></div>'],
-            ['box', '<div class="row"><div class="t"><b>Keep the box above other windows</b></div><label class="sw"><input type="checkbox" aria-label="Keep box above other windows" data-k="aionFloat"></label></div>'],
-            ['brain', '<div class="row"><div class="t"><b>Answer provider</b></div><select aria-label="Answer provider" data-k="aionProvider"></select></div><div class="row" id="aionModelRow"><div class="t"><b>Local Ollama model</b></div><input class="field" aria-label="Local Ollama model" data-k="aionModel"></div>'],
-            ['general', '<div class="row"><div class="t"><b>My editor</b></div><input class="field" aria-label="My editor" placeholder="Installed app name" data-k="aionEditor"></div><div class="row"><div class="t"><b>Web search service</b></div><select aria-label="Web search service" data-k="aionSearch"></select></div>']
-        ]) document.querySelector('#' + pane + ' .group')?.insertAdjacentHTML('afterbegin', markup);
-        document.querySelector('#ver').textContent = 'AION 0.3.0';
-        document.querySelector('#aboutver').textContent = 'AION 0.3.0 · Atticus UI';
-        document.addEventListener('change', event => {
-            const node = event.target, key = supported[node.dataset.k];
-            if (key) send('set', key, node.type === 'checkbox' ? node.checked : node.value);
-        }, true);
-        send('ready', '', '');
+        main.scrollTop = 0;
+        if (id !== 'find') $('setq').closest('.me').classList.remove('finding');
     };
-    window.aionSettings = function (data) {
-        for (const key of Object.keys(supported)) {
-            const node = document.querySelector('[data-k="' + key + '"]');
-            if (!node) continue;
-            const name = supported[key], options = data.options[name];
-            if (options) node.replaceChildren(...options.map(([value,label]) => new Option(label,value)));
-            if (node.type === 'checkbox') node.checked = !!data.values[name];
-            else node.value = data.values[name] || '';
+    window.st = {tab, feedback(result) {
+        if (result.revision === revision) { $('feedbackbody').textContent = result.body; $('feedbackOpen').disabled = !$('feedbacktext').value.trim(); }
+    }};
+    document.querySelectorAll('nav [data-s]').forEach(b => b.onclick = () => tab(b.dataset.s));
+    $('navsel').hidden = true;
+    $('findbtn').onclick = () => { $('setq').closest('.me').classList.add('finding'); $('setq').focus(); $('setq').oninput(); };
+    $('setq').oninput = () => {
+        tab('find'); const query = $('setq').value.toLowerCase();
+        $('results').replaceChildren();
+        for (const s of document.querySelectorAll('section:not(#find)')) {
+            const title = s.querySelector('h1')?.textContent;
+            if (!title || !s.textContent.toLowerCase().includes(query)) continue;
+            const b = document.createElement('button'); b.className = 'btn'; b.textContent = title; b.onclick = () => tab(s.id); $('results').append(b);
         }
-        if (data.platform) document.querySelector('#aboutver').textContent = 'AION 0.3.0 · ' + data.platform;
-        if (data.icon) for (const id of ['icon','bigicon']) document.getElementById(id).src = data.icon;
+        if (!$('results').childElementCount) $('results').textContent = 'No matching settings.';
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, {once:true});
-    else ready();
+    $('setq').onkeydown = e => { if (e.key === 'Escape') tab('general'); };
+    const action = (id, name = id, extra = () => ({})) => $(id).onclick = () => send({do:name,...extra()});
+    for (const id of ['resetHotkey','quit','testVoice','apiKey','github','whatsNew','releases','clearRecent','feedbackOpen','whisperInstall']) action(id);
+    action('change','record'); action('zunoPickScreen','chooseScreen'); action('zunoTestCue','testListeningCue');
+    for (const key of ['mic','speech','ax','screen','auto']) action('privacy-'+key,'privacy',() => ({key}));
+    action('saveRoutine','saveRoutine',() => ({title:$('routineName').value, text:$('routineText').value, time:$('routineTime').value}));
+    action('saveNote','saveNote',() => ({title:$('meetingName').value, text:$('note').value}));
+    action('dictate','recordClip',() => ({list:'dictations'}));
+    action('meetingClip','recordClip',() => ({list:'meetings', title:$('meetingName').value}));
+    action('saveAlias','saveAlias',() => ({text:$('heardName').value,title:$('targetName').value}));
+    for (const id of ['whisperDownload','whisperCancel','whisperDelete']) action(id,id,() => ({id:data.values.whisperModel}));
+    $('editRoutines').onclick = () => tab('agents'); $('configureProvider').onclick = () => tab('brain');
+    let revision = 0;
+    const preview = () => { $('feedbackOpen').disabled = true; send({do:'feedbackPreview',revision:++revision,include:$('feedbackinclude').checked,text:$('feedbacktext').value}); };
+    $('feedbacktext').oninput = preview; $('feedbackinclude').onchange = preview; $('feedbackOpen').disabled = true;
+    document.addEventListener('change', e => {
+        const n = e.target, key = n.dataset.k;
+        if (key) send({aion:'set',key:keys[key] || key,value:n.type === 'checkbox' ? n.checked : n.type === 'range' ? n.valueAsNumber : n.value.trim()});
+    });
+    document.querySelectorAll('.seg [data-v]').forEach(b => b.onclick = () => send({aion:'set',key:b.parentNode.dataset.k,value:b.dataset.v}));
+    function item(list, title, text, actions = []) {
+        const line = document.createElement('div'); line.className = 'row';
+        const label = document.createElement('div'); label.className = 't';
+        const b = document.createElement('b'), detail = document.createElement('span');
+        b.textContent = title; detail.textContent = text; detail.style.whiteSpace = 'pre-wrap'; label.append(b,detail); line.append(label);
+        for (const [title, callback] of actions) {
+            const control = document.createElement('button'); control.className = 'btn'; control.textContent = title;
+            control.onclick = callback; line.append(control);
+        }
+        $(list).append(line);
+    }
+    function history() {
+        $('asklist').replaceChildren();
+        const q = $('askq').value.toLowerCase();
+        for (const r of data.recent || []) if ((r.ask + r.reply).toLowerCase().includes(q)) item('asklist',r.ask,r.reply);
+        if (!$('asklist').childElementCount) item('asklist',q ? 'No matching requests.' : 'No requests yet.','');
+    }
+    $('askq').oninput = history;
+    window.zunoWakeStatus = s => { $('wakeStatus').textContent = s; };
+    window.aionSettings = next => {
+        data = next; const v = data.values || {};
+        for (const n of document.querySelectorAll('[data-k]')) {
+            const k = keys[n.dataset.k] || n.dataset.k;
+            const opts = data.options?.[k];
+            if (opts && n.tagName === 'SELECT' && JSON.stringify(opts) !== n.dataset.options) {
+                n.replaceChildren(...opts.map(([value,label]) => new Option(label,value))); n.dataset.options = JSON.stringify(opts);
+            }
+            if (n.type === 'checkbox') n.checked = !!v[k];
+            else if (n.classList.contains('seg')) for (const b of n.querySelectorAll('button')) {
+                b.classList.toggle('on', b.dataset.v === v[k]); b.setAttribute('aria-pressed', String(b.dataset.v === v[k]));
+                b.style.background = b.dataset.v === v[k] ? 'var(--sel)' : '';
+            } else if (n !== document.activeElement || n.tagName === 'SELECT') n.value = v[k] ?? '';
+        }
+        if (lastLanguage !== v.uiLanguage) { lastLanguage = v.uiLanguage; window.i18n?.setLanguage(lastLanguage || 'auto'); }
+        $('shortcut').textContent = [data.hotkey, data.shortcutHint].filter(Boolean).join(' · ');
+        $('change').textContent = data.recording ? 'Cancel recording' : 'Change Shortcut';
+        $('resetHotkey').hidden = data.hotkey === '⌃⌥Space';
+        $('ver').textContent = 'Zuno ' + data.version; $('aboutver').textContent = $('ver').textContent + ' · ' + data.platform;
+        if (data.icon) $('icon').src = data.icon;
+        $('nativeNotice').textContent = data.notice || '';
+        $('voiceRateOut').textContent = ((v.voiceRate || 175)/175).toFixed(1) + '×'; $('volumeOut').textContent = Math.round((v.volume || 0)/0.6*100) + '%';
+        $('apiPanel').hidden = v.provider !== 'OpenAI-compatible API'; $('ollamaPanel').hidden = v.provider !== 'Ollama';
+        $('whisperPanel').hidden = v.speechModel !== 'whisper'; $('detector').textContent = v.wake ? data.detector || '' : '';
+        const w = data.whisper || {}, model = w.models?.find(m => m.id === v.whisperModel);
+        const downloading = model?.progress != null;
+        $('whisperStatus').textContent = w.error || (!w.server ? 'Install whisper.cpp to use Whisper.' : downloading ? 'Downloading · ' + Math.round(model.progress*100) + '%' : model?.have ? 'Ready on this Mac.' : 'Download the selected model.');
+        $('whisperInstall').hidden = !!w.server; $('whisperDownload').hidden = model?.have || downloading;
+        $('whisperCancel').hidden = !downloading; $('whisperDelete').hidden = !model?.have;
+        window.zunoWakeStatus(data.status);
+        for (const [k,state] of Object.entries({mic:data.micStatus,speech:data.speechAccess?'Allowed':'Review in macOS',ax:data.accessibility?'Allowed':'Review in macOS',screen:data.screenAccess?'Allowed':'System picker available',auto:'Per target app'})) $('perm-'+k).textContent = state || '';
+        for (const list of ['routines','dictations','meetings']) {
+            const container = list === 'meetings' ? 'meetingEntries' : list;
+            $(container).replaceChildren();
+            for (const r of data.records?.[list] || []) {
+                const act = (label,name) => [label, () => send({do:name,list,id:r.id})];
+                const actions = list === 'routines' ? [act('Run','runRoutine')] : [act('Copy','copyRecord')];
+                if (list === 'meetings') actions.push(act('Export…','exportMeeting'));
+                actions.push(act('Remove','deleteRecord'));
+                item(container,r.title || r.created,[r.time,r.text].filter(Boolean).join(' · '),actions);
+            }
+            if (!$(container).childElementCount) item(container,'No entries yet.','');
+        }
+        $('aliases').replaceChildren();
+        for (const [name,target] of Object.entries(data.aliases || {})) item('aliases',name,target,[['Remove',() => send({do:'deleteAlias',id:name})]]);
+        for (const [id,list,label] of [['dictate','dictations','Start dictation'],['meetingClip','meetings','Record microphone clip']]) {
+            $(id).textContent = data.recordingList === list ? 'Finish recording' : label;
+            $(id).disabled = !!v.paused || (data.busy && data.recordingList !== list);
+        }
+        $('stats').textContent = String(data.requests || 0); history();
+    };
+    window.i18n?.start('page'); tab('general'); send({aion:'ready'});
 })();

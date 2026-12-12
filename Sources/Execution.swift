@@ -27,8 +27,41 @@ func execute(_ step: Step) async throws -> String {
         return "Sent the page to " + (browser?.deletingPathExtension().lastPathComponent ?? "your default browser") + "."
     case .clock(let date):
         return date ? Date.now.formatted(date: .complete, time: .omitted) : Date.now.formatted(date: .omitted, time: .shortened)
+    case .minimize(let plan, let minimized):
+        let name = plan.target.deletingPathExtension().lastPathComponent
+        guard AXIsProcessTrusted() else { throw Failure("Allow Zuno in Privacy & Security → Accessibility to manage windows.") }
+        guard let app = NSWorkspace.shared.runningApplications.first(where: {
+            !$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().path == plan.target.path
+        }) else { throw Failure(name + " is not running.") }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.5)
+        let attribute = kAXMinimizedAttribute as CFString
+        var raw: CFTypeRef?
+        AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &raw)
+        var choices: [AXUIElement] = []
+        if let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() { choices.append(raw as! AXUIElement) }
+        if choices.isEmpty || !minimized {
+            AXUIElementCopyAttributeValue(root, kAXWindowsAttribute as CFString, &raw)
+            choices += raw as? [AXUIElement] ?? []
+        }
+        func isMinimized(_ window: AXUIElement) -> Bool? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(window, attribute, &value) == .success else { return nil }
+            return value as? Bool
+        }
+        guard let window = choices.first(where: { isMinimized($0) == !minimized }) else {
+            throw Failure(minimized ? "No visible window in " + name + "." : "No minimized window in " + name + ".")
+        }
+        guard AXUIElementSetAttributeValue(window, attribute, minimized ? kCFBooleanTrue : kCFBooleanFalse) == .success else {
+            throw Failure(name + " rejected the window request.")
+        }
+        for _ in 0..<10 {
+            if isMinimized(window) == minimized { return name + (minimized ? " window minimized." : " window restored.") }
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        throw Failure("Could not verify the window change in " + name + ".")
     case .place(let plan, let left):
-        guard AXIsProcessTrusted() else { throw Failure("Allow ION in Privacy & Security → Accessibility to position windows.") }
+        guard AXIsProcessTrusted() else { throw Failure("Allow Zuno in Privacy & Security → Accessibility to position windows.") }
         let name = plan.target.deletingPathExtension().lastPathComponent
         guard let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleURL?.resolvingSymlinksInPath().path == plan.target.path

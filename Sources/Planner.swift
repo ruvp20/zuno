@@ -45,12 +45,17 @@ enum Step {
     case files(FileAction)
     case clock(date: Bool)
     case place(AppOpenPlan, left: Bool)
+    case minimize(AppOpenPlan, minimized: Bool)
 }
 
 actor Catalog {
+    func app(_ name: String) throws -> AppOpenPlan {
+        try resolve(name, among: installedApps())
+    }
+
     static func isCommand(_ input: String) -> Bool {
         (try? appName(in: input)) != nil ||
-        input.range(of: #"(?i)^(?:search for|go to|got to|navigate to|visit|quit|close|exit|play|pause|resume|next song|next track|skip song|put|snap|move|create|find|trash|delete|get rid of|undo|time|date|what time|what day|what's the (?:time|date)|tell me the (?:time|date))\b"#, options: .regularExpression) != nil
+        input.range(of: #"(?i)^(?:search for|go to|got to|navigate to|visit|quit|close|exit|minimi[sz]e|restore|play|pause|resume|next song|next track|skip song|put|snap|move|create|find|trash|delete|get rid of|undo|time|date|what time|what day|what's the (?:time|date)|tell me the (?:time|date))\b"#, options: .regularExpression) != nil
     }
     private var apps = [URL]()
     private var refreshed = Date.distantPast
@@ -71,7 +76,7 @@ actor Catalog {
         }
     }
 
-    static func steps(_ request: String, apps: [URL], search: SearchEngine) throws -> [Step] {
+    static func steps(_ request: String, apps: [URL], search: SearchEngine, spokenNames: [String: String] = SpokenNames.vocabulary()) throws -> [Step] {
         let input = normalizedCommand(request)
         guard !input.isEmpty, input.count <= 4000, !input.contains("\n") else { throw CommandError.unsupported }
         var result = [Step]()
@@ -100,7 +105,7 @@ actor Catalog {
                 result.append(.page(try website(name), browser: browser))
                 return
             }
-            let plan = try resolve(name, among: apps)
+            let plan = try resolve(name, among: apps, spokenNames: spokenNames)
             let app = plan.target.deletingPathExtension().lastPathComponent.lowercased()
             if ["google chrome","safari","search","firefox","arc","brave browser","microsoft edge"].contains(app) {
                 browser = plan.target
@@ -115,15 +120,21 @@ actor Catalog {
             if let prefix = ["go to ", "got to ", "navigate to ", "visit "].first(where: lower.hasPrefix) {
                 let address = String(text.dropFirst(prefix.count))
                 result.append(.page(try website(sites[address.lowercased()] ?? address), browser: browser))
+            } else if let match = text.wholeMatch(of: /(?i)(minimi[sz]e|restore) (?:the )?(.+?)(?: window)?/) {
+                let name = String(match.2)
+                let plan: AppOpenPlan
+                if name.lowercased() == "it", let lastApp { plan = lastApp }
+                else { plan = try resolve(name, among: apps, spokenNames: spokenNames) }
+                result.append(.minimize(plan, minimized: !match.1.lowercased().hasPrefix("restore")))
             } else if let prefix = ["quit ", "close ", "exit "].first(where: lower.hasPrefix) {
                 let name = String(text.dropFirst(prefix.count))
                 if name.lowercased().hasPrefix("all browsers except ") {
-                    let keep = try resolve(String(name.dropFirst(20)), among: apps)
+                    let keep = try resolve(String(name.dropFirst(20)), among: apps, spokenNames: spokenNames)
                     result.append(.quitBrowsers(except: keep))
                 } else {
                     let plan: AppOpenPlan
                     if name.lowercased() == "it", let lastApp { plan = lastApp }
-                    else { plan = try resolve(name, among: apps) }
+                    else { plan = try resolve(name, among: apps, spokenNames: spokenNames) }
                     result.append(.quit(plan))
                     opened.remove(plan.target)
                 }
@@ -164,7 +175,7 @@ actor Catalog {
                     let name = String(target[..<side.lowerBound])
                     let plan: AppOpenPlan
                     if name.lowercased() == "it", let lastApp { plan = lastApp }
-                    else { plan = try resolve(appName(in: "open " + name), among: apps) }
+                    else { plan = try resolve(appName(in: "open " + name), among: apps, spokenNames: spokenNames) }
                     result.append(.place(plan, left: target.lowercased().hasSuffix("left")))
                 }
             } else {
@@ -189,7 +200,7 @@ actor Catalog {
                 }
             }
         }
-        let verbs = #"(?:open|start|launch|bring up|search for|go to|got to|navigate to|visit|quit|close|exit|play|pause|resume|next|put|snap|move|create|find|trash|delete|get rid of|undo|tell me the|what time|what day|what's the)(?:\s+|$)"#
+        let verbs = #"(?:open|start|launch|bring up|pull up|search for|go to|got to|navigate to|visit|quit|close|exit|minimi[sz]e|restore|play|pause|resume|next|put|snap|move|create|find|trash|delete|get rid of|undo|tell me the|what time|what day|what's the)(?:\s+|$)"#
         let separator = #"(?i)(?:,?\s+and(?: then)?\s+|,\s*(?:then\s+)?|\s+then\s+|\s+before\s+)(?="# + verbs + ")"
         let clauses = input.replacingOccurrences(of: separator, with: "\n", options: .regularExpression).components(separatedBy: "\n")
         guard clauses.count <= 20 else { throw Failure("Use up to 20 actions in one request.") }

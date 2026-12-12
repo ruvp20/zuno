@@ -47,7 +47,7 @@ final class SpotifyPlayer {
                 if detail.contains("javascript through apple events") {
                     throw Failure("Chrome requires Allow JavaScript from Apple Events to control playback. Open the results and click Play if you prefer manual playback.")
                 }
-                throw Failure("Chrome automation is unavailable. Allow AION to control Google Chrome in macOS Automation settings, or click Play in Spotify.")
+                throw Failure("Chrome automation is unavailable. Allow Zuno to control Google Chrome in macOS Automation settings, or click Play in Spotify.")
             }
             return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }.value

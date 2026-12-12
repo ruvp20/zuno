@@ -1,9 +1,10 @@
   // Loaded inside the pinned Atticus overlay module.
   let aionState = 'idle', aionHasTurn = false;
-  $('ask').placeholder = 'Ask AION…';
-  $('ask').setAttribute('aria-label', 'Ask AION');
-  $('point').disabled = true;
-  $('point').title = 'Screen pointing is unavailable in this build';
+  $('ask').placeholder = 'Ask Zuno…';
+  $('ask').setAttribute('aria-label', 'Ask Zuno');
+  $('point').removeAttribute('aria-pressed');
+  $('point').title = 'Share a window or display with Zuno';
+  $('point').setAttribute('aria-label', $('point').title);
   $('x').addEventListener('click', () => post({close:true}));
   $('orb').addEventListener('click', () => foldedOrFolding() ? manualFold(false) : post({mic:1}));
   $('orb').setAttribute('role', 'button');
@@ -35,7 +36,8 @@
       if (state === 'idle') ui.compose(document.hasFocus());
       fit();
     },
-    wake(on) { if (on && aionState === 'idle') ui.notice('Listening for “Hey AION”'); },
+    wake(status) { if (aionState === 'idle') ui.notice(status); },
+    clearHistory() { ui.reset(); fit(); },
     visible(on) { ui.visible(on); },
     fold(on) { if (foldedOrFolding() !== on) manualFold(on); },
     foldSettled(id) { ui.foldSettled(id); },

@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Onboarding checks</title><style>body{font:14px system-ui;margin:24px}iframe{width:640px;height:612px;border:0}.pass{color:green}.fail{color:red}pre{white-space:pre-wrap}</style></head><body><pre id="results">Running…</pre><iframe id="preview" title="Onboarding"></iframe><iframe id="reduced" title="Reduced motion"></iframe>
+<script type="module">
+const results=document.getElementById('results'),checks=[],messages=[],wait=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(test,name,timeout=10000)=>{const end=performance.now()+timeout;while(!test()){if(performance.now()>end)throw Error('Timed out waiting for '+name);await wait(10)}};
+const assert=(ok,name)=>{if(!ok)throw Error(name);checks.push('✓ '+name)};
+try{
+const html=await(await fetch('../ui/onboarding.html')).text(),orbs=await(await fetch('../ui/orbs.js')).text();
+async function load(id,reduce){
+ const f=document.getElementById(id),bridge=`<style>*,*::before,*::after{transition:none!important;transition-delay:0s!important}:not(#done-check *),:not(#done-check *)::before,:not(#done-check *)::after{animation:none!important}</style><script>const media=window.matchMedia;window.matchMedia=q=>q.includes('prefers-reduced-motion')?{matches:${reduce},addEventListener(){},removeEventListener(){}}:media(q);window.framesRequested=0;const raf=window.requestAnimationFrame;window.requestAnimationFrame=f=>{framesRequested++;return raf(f)};window.webkit={messageHandlers:{ob:{postMessage:m=>parent.postMessage(m,'*')}}};<\/script>`;
+ f.srcdoc=html.replace('/*ORBS*/',()=>orbs).replace('<head>','<head>'+bridge);
+ await until(()=>!!f.contentWindow.ob,'Onboarding initializes '+id);
+ assert(!!f.contentWindow.ob,'Onboarding initializes '+id);return f.contentWindow;
+}
+window.addEventListener('message',e=>messages.push(e.data));
+const w=await load('preview',false),d=w.document,$=id=>d.getElementById(id);
+function page(id){
+ const active=d.querySelector('.page.on');assert(active.id===id,'Page '+id+' is active');
+ for(const p of d.querySelectorAll('.page'))assert(p.inert===(p!==active)&&p.getAttribute('aria-hidden')===String(p!==active),'Accessible state '+id+' / '+p.id);
+}
+async function go(id){d.querySelector(`.page.on [data-go="${id}"]`).click();await until(()=>d.querySelector('.page.on')?.id===id,'page '+id);page(id);
+ const p=$(id),top=p.getBoundingClientRect().top-p.scrollTop;   // tall pages scroll: every child sits inside the page's scroll range, never squeezed out of it
+ for(const e of p.children){const r=e.getBoundingClientRect();if(!e.hidden)assert(r.left>=0&&r.right<=640&&r.top>=top&&r.bottom<=top+p.scrollHeight,'Fits window '+id+' / '+(e.id||e.tagName))}
+}
+page('welcome');await go('perms');
+w.ob.plan({ok:false,need:'upgrade',client:'claude',text:'Clover needs a paid Claude plan (Pro or Max).'});w.ob.server({apiBase:'',apiModel:''});assert($('client-alt').textContent==='Change provider','Plan row offers Change provider');
+$('client-alt').click();await until(()=>!$('prov').hidden,'provider sheet');assert(d.querySelector('.opt[data-p="claude"]').getAttribute('aria-checked')==='true'&&$('srv').hidden,'Sheet opens on the current provider');
+for(const e of [d.querySelector('#prov .card')]){const r=e.getBoundingClientRect();assert(r.top>=0&&r.bottom<=612&&r.left>=0&&r.right<=640,'Provider sheet fits window')}
+w.ob.local([{name:'Ollama',base:'http://localhost:11434',models:['qwen3']}]);assert(!$('local-offer').hidden&&$('local-use').textContent==='Use Ollama','Running local server is offered');
+$('local-use').click();assert(!$('srv').hidden&&$('srv-base').value==='http://localhost:11434'&&$('srv-model').value==='qwen3'&&!$('prov-use').disabled,'Local offer fills its address and model');
+$('srv-base').value='';$('srv-model').value='';
+d.querySelector('.opt[data-p="claude"]').click();assert($('srv').hidden&&!$('srv-toggle').hidden,'Claude Code offers its own-server option');$('srv-toggle').click();assert(!$('srv').hidden&&$('prov-use').disabled&&d.querySelector('.opt[data-p="claude"]').getAttribute('aria-checked')==='true','Custom server needs an address and model');
+d.querySelector('.chip[data-base="http://localhost:11434"]').click();await until(()=>messages.some(m=>m.do==='probe'&&m.base==='http://localhost:11434'),'server probe');assert(true,'Ollama quick fill asks the server for models');
+w.ob.models(['qwen3','llama4']);assert($('srv-model').value==='qwen3'&&!$('prov-use').disabled&&$('srv-note').textContent.includes('Found 2'),'Found models fill the Model box');
+$('prov-use').click();await until(()=>$('prov').hidden&&messages.some(m=>m.do==='provider'&&m.client==='claude'&&m.apiBase==='http://localhost:11434'&&m.apiModel==='qwen3'&&m.apiKey===''),'server choice to save');assert(true,'Use This Server saves it and closes');
+w.ob.plan({ok:false,need:'upgrade',client:'claude',text:'old Claude check'});assert(!$('p-claude').textContent.includes('old Claude check'),'A stale check for the old provider is ignored');
+w.ob.plan({ok:false,need:'install',client:'server',text:'Custom servers run through Claude Code.'});assert($('p-claude').querySelector('.txt b').textContent==='Custom Server'&&$('p-claude').querySelector('.allow').textContent==='Install','Server row offers to install Claude Code');
+$('client-alt').click();await until(()=>!$('prov').hidden,'provider sheet for Antigravity');d.querySelector('.opt[data-p="antigravity"]').click();assert($('prov-use').textContent==='Use Antigravity'&&!$('agy').hidden&&$('agy').textContent.includes('sign in once with agy'),'Antigravity choice explains its sign-in');
+$('prov').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await until(()=>$('prov').hidden,'provider sheet to close');assert(!messages.some(m=>m.do==='provider'&&m.client==='antigravity'),'Escape cancels without saving');
+$('client-alt').click();await until(()=>!$('prov').hidden,'provider sheet for Antigravity again');d.querySelector('.opt[data-p="antigravity"]').click();$('agy-model').value=' gemini-3.1-pro ';$('prov-use').click();
+await until(()=>messages.some(m=>m.do==='provider'&&m.client==='antigravity'),'Antigravity choice to save');assert(messages.some(m=>m.do==='provider'&&m.client==='antigravity'&&m.agyModel==='gemini-3.1-pro'&&Object.values(m).every(v=>typeof v==='string')),'Antigravity saves its model as a string');
+w.ob.plan({ok:true,need:'',client:'antigravity',text:'Signed in to Antigravity.'});assert($('p-claude').querySelector('.txt b').textContent==='Antigravity','Antigravity plan status is shown');
+assert(d.querySelector('#welcome #heromark')&&$('welcome').textContent.includes('Clover by Hackyard'),'The welcome shows Hackyard’s clover');
+// API key: a provider, its fields, Save & Test
+$('client-alt').click();await until(()=>!$('prov').hidden,'provider sheet for API key');
+assert([...d.querySelectorAll('.opt')].map(o=>o.dataset.p).join()==='claude,antigravity,direct'&&!/devin|\bpi\b/i.test($('prov').textContent)&&d.querySelector('.opt[data-p=claude]').textContent.includes('Recommended'),'Claude Code is recommended; API key comes next');
+d.querySelector('.opt[data-p="direct"]').click();
+const fld=k=>d.querySelector(`#dir [data-f="${k}"]`),type=(k,v)=>{fld(k).value=v;fld(k).dispatchEvent(new w.Event('input'))};
+assert(!$('dir').hidden&&$('srv').hidden&&$('prov-use').textContent==='Use API Key'&&$('prov-use').disabled&&$('dir-test').disabled,'API key starts on the Claude API and waits for a key');
+assert(fld('anthropicModel').value==='claude-haiku-5-5'&&fld('anthropicWorkModel').value==='claude-sonnet-5-5'&&fld('anthropicKey').type==='password'&&$('dir').textContent.includes('~/.config/clover/settings.json'),'Defaults show, the key is masked and its home is named');
+fld('anthropicKey').nextElementSibling.click();assert(fld('anthropicKey').type==='text','The eye shows the key');fld('anthropicKey').nextElementSibling.click();
+d.querySelector('#dir-prov [data-v=openai]').click();assert(!d.querySelector('#dir [data-pv=openai]').hidden&&d.querySelector('#dir [data-pv=anthropic]').hidden&&fld('openaiBase').value==='https://api.openai.com/v1'&&fld('openaiModel').value==='gpt-5-mini','OpenAI shows its own fields');
+type('openaiKey','sk-fixture');type('openaiModel','gpt-5-nano');assert(!$('prov-use').disabled&&!$('dir-test').disabled,'A key is enough to use OpenAI');
+$('dir-test').click();await until(()=>messages.some(m=>m.do==='providerTest'),'provider test');
+const saving=messages.find(m=>m.do==='provider'&&m.client==='direct');
+assert(saving&&saving.provider==='openai'&&saving.openaiKey==='sk-fixture'&&saving.openaiModel==='gpt-5-nano'&&saving.openaiWorkModel==='gpt-5'&&saving.openaiBase==='https://api.openai.com/v1'&&Object.values(saving).every(v=>typeof v==='string'),'Save & Test saves every field as a string first');
+assert(messages.indexOf(saving)<messages.findIndex(m=>m.do==='providerTest')&&Object.keys(messages.find(m=>m.do==='providerTest')).length===1,'…then asks native to test the saved settings');
+w.ob.providerTest({ok:false,text:'401: check your key.'});assert($('dir-note').textContent==='401: check your key.'&&$('dir-note').className==='bad','A failed test says why');
+w.ob.providerTest({ok:true,text:'Connected to gpt-5-nano.'});assert($('dir-note').className==='ok','A working key shows green');
+$('dir-models').click();await until(()=>messages.some(m=>m.do==='providerModels'),'model list request');
+w.ob.providerModels({provider:'anthropic',list:['stale']});assert($('dir-models-list').options.length===0,'Another provider’s models are ignored');
+w.ob.providerModels({provider:'openai',list:['gpt-5','gpt-5-mini']});assert($('dir-models-list').options.length===2&&fld('openaiWorkModel').getAttribute('list')==='dir-models-list','Loaded models fill the model fields’ suggestions');
+d.querySelector('#dir-prov [data-v=azure]').click();assert($('prov-use').disabled,'Azure needs an endpoint, a key and a deployment');
+type('azureEndpoint','https://my-res.openai.azure.com');type('azureKey','az-key');type('azureDeployment','gpt-5-mini');type('azureApiVersion','v1');
+assert(!$('prov-use').disabled&&$('dir').textContent.includes('v1'),'Azure is ready, and says when to use v1');
+$('prov-use').click();await until(()=>$('prov').hidden&&messages.some(m=>m.do==='provider'&&m.provider==='azure'&&m.azureApiVersion==='v1'&&m.azureEndpoint==='https://my-res.openai.azure.com'&&m.azureKey==='az-key'&&m.azureWorkDeployment===''),'azure save');assert(true,'Use API Key saves Azure and closes');
+assert($('p-claude').querySelector('.txt b').textContent==='API Key'&&$('p-claude').querySelector('.txt span').textContent==='Checking…','The plan row waits for the API key check');
+w.ob.plan({ok:true,need:'',client:'direct',text:'Azure OpenAI answered.'});
+$('client-alt').click();await until(()=>!$('prov').hidden,'sheet reopens on the saved key');
+assert(d.querySelector('.opt[data-p=direct]').getAttribute('aria-checked')==='true'&&!d.querySelector('#dir [data-pv=azure]').hidden&&fld('azureKey').value===''&&fld('azureKey').placeholder.includes('keep the saved')&&!$('prov-use').disabled,'Reopening keeps the provider; an empty key keeps the saved one');
+d.querySelector('#dir-prov [data-v=custom]').click();type('customBase','http://localhost:11434/v1');type('customModel','qwen3');d.querySelector('#dir-format [data-v=anthropic]').click();
+$('prov-use').click();await until(()=>messages.some(m=>m.do==='provider'&&m.provider==='custom'&&m.customFormat==='anthropic'&&m.customModel==='qwen3'&&!('customKey' in m)),'custom save');assert(true,'A custom endpoint saves its API style; no key is sent when none was typed');
+w.ob.plan({ok:true,need:'',client:'direct',text:'Your endpoint answered.'});
+w.ob.plan({ok:true,need:'',client:'server',text:'Using a custom server.'});await go('agents');
+await until(()=>messages.some(m=>m.do==='connectors'),'connector status request');assert(true,'Agents step asks for connector status');
+w.ob.set({mic:true,speech:true,ax:true,screen:false,auto:true,chrome:false,calendar:true,tools:true});w.ob.connectors({connected:['Gmail'],signin:['Notion']});
+assert($('a-ax').classList.contains('ok')&&!$('a-screen').classList.contains('ok')&&$('a-connectors').classList.contains('ok')&&$('a-connectors').textContent.includes('1 need sign-in'),'Agents rows show live status, nothing asked twice');
+assert(!$('enable').hidden&&$('agents-next').textContent==='Skip for Now','Enable All shows while something is missing');
+$('enable').click();await until(()=>messages.some(m=>m.do==='enableAll'&&m.connected==='true'),'Enable All request');assert(true,'Enable All starts the walk');
+w.ob.walk('screen');assert($('a-screen').classList.contains('now')&&!$('a-ax').classList.contains('now')&&$('a-screen').textContent.includes('Turn on Clover in System Settings')&&$('enable').disabled,'Enable All marks the step it is on and says what to do');
+w.ob.set({mic:true,speech:true,ax:true,screen:true,auto:true,chrome:true,calendar:true,tools:true});w.ob.walk('');
+assert($('enable').hidden&&$('agents-next').textContent==='Continue','All on: Continue is the main action');
+await go('try');assert($('try-next').hidden,'Try Next waits for shortcut');
+w.ob.tried();await until(()=>!$('try-next').hidden&&$('try-skip').hidden,'Try Next button');assert(true,'Shortcut enables Next');
+await go('mac');assert(!!$('mac-mini')&&$('mac').textContent.includes('background'),'Mac preview explains background work and live mini screen');
+const pm=()=>d.querySelector('#pm [aria-checked=true]')?.dataset.v;
+w.ob.prefs({safe:true});assert(pm()==='ask'&&$('pm-why').textContent.includes('Allow card'),'Permissions start on Ask first, from safe');w.ob.prefs({safe:false});assert(pm()==='bypass','safe off reads as Bypass');
+w.ob.prefs({permissionMode:'ask'});d.querySelector('#pm [data-v=auto]').click();await until(()=>messages.some(m=>m.do==='set'&&m.k==='permissionMode'&&m.v==='auto'),'auto mode');assert(pm()==='auto','Auto saves at once');
+d.querySelector('#pm [data-v=bypass]').click();assert(!$('pm-confirm').hidden&&!messages.some(m=>m.k==='permissionMode'&&m.v==='bypass')&&$('pm-confirm').textContent.includes('rm, sudo'),'Bypass asks first and names what Clover still refuses');
+$('pm-cancel').click();assert($('pm-confirm').hidden&&pm()==='auto','Cancel keeps Auto');
+d.querySelector('#pm [data-v=bypass]').click();$('pm-ok').click();await until(()=>messages.some(m=>m.do==='set'&&m.k==='permissionMode'&&m.v==='bypass'),'bypass mode');assert(pm()==='bypass','Confirming saves Bypass');await go('text');await go('dictate');
+const P0={draw:true,meeting:false,routing:'balanced',dictateMode:'verbatim',dictateHotkeyLabel:''},keysIn=()=>[...$('dc-field').querySelectorAll('i')].map(i=>i.textContent).join('');
+w.ob.prefs(P0);assert($('dc-field').textContent==='Record Shortcut'&&$('dc-clear').hidden&&$('dc-mode').classList.contains('dim'),'Dictation starts with no shortcut and its mode greyed');
+$('dc-field').click();await until(()=>messages.some(m=>m.do==='recordDictate')&&$('dc-field').classList.contains('rec'),'dictation recorder');assert($('dc-field').textContent==='Type Shortcut','Clicking the field records the next keys');
+w.ob.rec('⌃⌥');assert(keysIn()==='⌃⌥','Held keys show live');w.ob.prefs(P0);assert($('dc-field').classList.contains('rec')&&keysIn()==='⌃⌥','The every-second refresh leaves a recording alone');
+w.ob.taken('dictate',false);w.ob.recorded('');assert($('dc-hint').className==='warn'&&$('dc-hint').textContent.includes('Another app')&&$('dc-field').textContent==='Record Shortcut','A clash warns in place and keeps the old shortcut');
+$('dc-field').click();await until(()=>$('dc-field').classList.contains('rec'),'dictation re-recording');w.ob.recorded('⌃⌥D');assert(!$('dc-field').classList.contains('rec')&&keysIn()==='⌃⌥D'&&!$('dc-clear').hidden&&!$('dc-mode').classList.contains('dim'),'A recorded shortcut shows its keys, a clear button and its mode');
+d.querySelector('#dc-mode [data-v=cleanup]').click();await until(()=>messages.some(m=>m.do==='set'&&m.k==='dictateMode'&&m.v==='cleanup'),'dictation mode save');assert(true,'Dictation mode is saved');
+$('dc-clear').click();await until(()=>messages.some(m=>m.do==='clearDictate'),'dictation shortcut clear');assert($('dc-field').textContent==='Record Shortcut','Clear removes the shortcut');
+const ex=d.querySelectorAll('#dc-ex button');assert(ex.length===5&&$('dictate').textContent.includes('Scratch that')&&$('dictate').textContent.includes('New line'),'Dictate teaches Clean up by example');
+ex[1].click();await until(()=>ex[1].getAttribute('aria-pressed')==='true'&&$('dc-said').textContent.includes('scratch')&&$('dc-said').querySelector('.x'),'chosen dictation example');assert(ex[0].getAttribute('aria-pressed')==='false','Picking an example plays it, with the dropped words marked');
+$('dc-field').click();await until(()=>$('dc-field').classList.contains('rec'),'dictation recording');await go('point');await until(()=>messages.some(m=>m.do==='cancelRecord'),'recording cancellation');assert(true,'Leaving mid-recording cancels it');
+assert($('point').textContent.includes('whiteboard')&&d.querySelectorAll('#wb-card [data-s]').length===3,'Draw on screen shows the whiteboard explanation');
+assert(d.querySelector('[data-k="draw"]').checked&&!d.querySelector('[data-k="meeting"]').checked,'Switches reflect prefs');
+d.querySelector('[data-k="draw"]').click();await until(()=>messages.some(m=>m.do==='set'&&m.k==='draw'&&m.v==='false'),'draw preference');assert(true,'Switch sends native preference');
+w.ob.plan({ok:true,need:'',client:'antigravity',text:'Signed in to Antigravity.'});d.querySelector('#point [data-go="work"]').click();await until(()=>d.querySelector('.page.on')?.id==='meeting','Antigravity meeting page');page('meeting');
+$('back').click();await until(()=>d.querySelector('.page.on')?.id==='point','point page');page('point');
+w.ob.plan({ok:true,need:'',client:'server',text:'Using a custom server.'});w.ob.prefs(P0);await go('work');assert($('wk-brain').hidden,'A custom server hides Intelligence');
+w.ob.plan({ok:true,need:'',client:'claude',text:'Signed in.'});w.ob.prefs(P0);
+assert(!$('wk-brain').hidden&&$('wk-why').textContent.includes('quick asks')&&d.querySelector('[data-k=routing] [data-v=balanced]').getAttribute('aria-pressed')==='true','Intelligence shows the current mode and why');
+d.querySelector('[data-k=routing] [data-v=cheapest]').click();await until(()=>messages.some(m=>m.do==='set'&&m.k==='routing'&&m.v==='cheapest'),'routing preference');assert(!d.querySelector('[data-k=longAsks]'),'Long asks always move: no setting');
+assert(messages.some(m=>m.do==='set'&&m.k==='routing'&&m.v==='cheapest')&&$('wk-why').textContent.includes('least'),'Work choices save and explain themselves');
+assert($('work').textContent.includes('⌃⌥↩'),'The work page names the move shortcut');
+for(const e of $('work').querySelectorAll('.row')){const r=e.getBoundingClientRect();assert(r.right<=640&&r.bottom<=612,'Fits window work / '+e.textContent.slice(0,12))}
+await go('meeting');assert($('meeting').textContent.includes('Settings → Meetings')&&!!$('mt-archive'),'Meeting preview includes the local archive');await go('improve');
+for(const e of $('improve').children){const r=e.getBoundingClientRect();assert(r.left>=0&&r.right<=640&&r.top>=0&&r.bottom<=612,'Fits window improve / '+e.className)}
+assert($('improve').textContent.includes('Anonymous')&&d.querySelector('#improve .bar2 .btn:not(.quiet)').textContent==='Help Improve','Improve page says what is sent; Help Improve is the main action');
+d.querySelector('#improve [data-improve="true"]').click();await until(()=>d.querySelector('.page.on')?.id==='tip','tip page');page('tip');
+for(const e of $('tip').children){const r=e.getBoundingClientRect();assert(r.left>=0&&r.right<=640&&r.top>=0&&r.bottom<=612,'Fits window tip / '+(e.id||e.className))}
+assert($('tip').textContent.includes('Made by Hackyard')&&$('cheer').textContent.includes('Star on GitHub')&&!/tip|ko-fi|atticus/i.test($('tip').textContent),'The Hackyard page asks for a GitHub star, never a tip');
+$('cheer').click();await until(()=>messages.some(m=>m.do==='cheer'),'star request');assert(true,'Star on GitHub opens the repo through native');assert(d.querySelector('.page.on').id==='tip','Starring stays on the Hackyard page');
+await go('done');
+w.ob.prefs({...P0,dictateHotkeyLabel:'fn⌃⌥⇧⌘Return'});
+assert($('ideas').textContent.includes('Convert this JPEG to PNG'),'Things to try includes file conversion');
+const ideas=[...d.querySelectorAll('#ideas .idea')].filter(e=>!e.hidden).map(e=>e.firstElementChild.getBoundingClientRect());
+assert(ideas.length===15&&$('done').textContent.includes('Be great')&&d.querySelector('.page.on')===$('done')&&$('done')===d.querySelector('.page:last-of-type'),'Setup ends on things to try');
+assert(ideas.every((a,i)=>a.left>=0&&a.right<=640&&a.top>=0&&a.bottom<=612&&ideas.every((b,j)=>i===j||a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)),'Every idea fits and none overlap');
+assert($('done').scrollHeight<=$('done').clientHeight,'Last page fits without scrolling');
+w.ob.prefs(P0);assert($('idea-dict').hidden,'No dictation shortcut hides its idea');
+await until(()=>messages.some(m=>m.do==='set'&&m.k==='improve'&&m.v==='true'),'improve preference');assert(true,'Help Improve turns the setting on');assert($('feedback-note').textContent.includes('Report feedback'),'Last page asks for feedback');$('feedback-link').click();await until(()=>messages.some(m=>m.do==='feedback'),'feedback link message');assert(true,'Its link opens Report feedback');await until(()=>w.getComputedStyle($('done-check').querySelector('circle')).opacity==='1','done check (it only reaches its last frame by animating)');assert(true,'Done check finishes');
+const reduced=await load('reduced',true);
+await until(()=>reduced.document.getElementById('macstage').classList.contains('snapped')&&reduced.document.getElementById('mt-ans').classList.contains('on')&&reduced.document.getElementById('dc-words').textContent==='I was thinking we could leave.','reduced-motion final previews');
+assert(reduced.framesRequested===0,'Reduced Motion renders orb once');
+assert(!reduced.document.querySelector('.key.down'),'Reduced Motion stops welcome key loop');
+assert(reduced.document.getElementById('macstage').classList.contains('snapped')&&reduced.document.getElementById('mt-ans').classList.contains('on'),'Reduced Motion shows final previews');
+assert(reduced.document.getElementById('dc-words').textContent==='I was thinking we could leave.'&&reduced.document.getElementById('wb-card').querySelectorAll('p.on').length===3,'Reduced Motion shows the finished dictation and whiteboard previews');
+results.textContent=checks.join('\n')+`\n${checks.length} checks passed.`;results.className='pass';
+}catch(e){results.textContent=checks.join('\n')+'\n✗ '+e.message;results.className='fail'}
+</script></body></html>

@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>AION</string>
-<key>CFBundleDisplayName</key><string>AION</string>
-<key>CFBundleExecutable</key><string>AION</string>
+<key>CFBundleName</key><string>Zuno</string>
+<key>CFBundleDisplayName</key><string>Zuno</string>
+<key>CFBundleExecutable</key><string>Zuno</string>
 <key>CFBundleIdentifier</key><string>com.ruvp20.ion</string>
-<key>CFBundleIconFile</key><string>AION.icns</string>
+<key>CFBundleIconFile</key><string>Zuno.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.7.1</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSMultipleInstancesProhibited</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>AION uses the microphone for voice commands and, if enabled, listens on this Mac for Hey AION.</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>AION converts your speech into text using on-device recognition.</string>
-<key>NSAppleEventsUsageDescription</key><string>AION uses Automation to read the Finder selection and control the Spotify Web Player in Chrome when requested.</string>
+<key>NSMicrophoneUsageDescription</key><string>Zuno uses the microphone for voice commands and, if enabled, listens on this Mac for Zuno or Hey Zuno.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Zuno converts your speech into text using on-device recognition.</string>
+<key>NSAppleEventsUsageDescription</key><string>Zuno uses Automation to read the Finder selection and control the Spotify Web Player in Chrome when requested.</string>
 </dict></plist>
