@@ -9,7 +9,7 @@ struct ScreenSnapshot {
         let image = image
         return try await Task.detached(priority: .userInitiated) {
             let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
+            request.recognitionLevel = .fast
             try VNImageRequestHandler(cgImage: image).perform([request])
             let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
             return lines.isEmpty ? "No readable text was found in the selected frame." : lines.joined(separator: "\n")

@@ -2,6 +2,20 @@ import AppKit
 import FoundationModels
 import Security
 
+enum IntelligenceMode: String, CaseIterable {
+    case offline = "Offline only"
+    case first = "Offline first"
+    case maximum = "Maximum capability"
+
+    static var current: Self {
+        Self(rawValue: UserDefaults.standard.string(forKey: "intelligenceMode") ?? "") ?? .first
+    }
+
+    func permits(_ provider: Provider) -> Bool {
+        provider != .rules && (self != .offline || provider == .apple)
+    }
+}
+
 enum Provider: String, CaseIterable {
     case rules = "Commands only"
     case apple = "Apple Intelligence"
@@ -22,6 +36,7 @@ enum Provider: String, CaseIterable {
     }
 
     func answer(_ prompt: String) async throws -> String {
+        guard IntelligenceMode.current.permits(self) else { throw Failure("Choose an available answer provider in Intelligence.") }
         let instructions = "Answer briefly in plain text. You can only answer questions. You cannot take actions or inspect this Mac. Never claim to have done so."
         switch self {
         case .rules:
@@ -43,6 +58,7 @@ enum Provider: String, CaseIterable {
     }
 
     func compatibleAnswer(_ prompt: String, instructions: String, jpeg: Data? = nil) async throws -> String {
+        guard IntelligenceMode.current.permits(.compatible) else { throw Failure("External AI is disabled in Offline only mode.") }
         let defaults = UserDefaults.standard
         guard let endpoint = APIConfiguration.endpoint(defaults.string(forKey: "apiBase") ?? ""),
               let model = defaults.string(forKey: "apiModel"), !model.isEmpty else {
@@ -102,7 +118,15 @@ struct AIWindowProposal: Decodable {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let unwrapped = raw.replacingOccurrences(of: #"(?s)^```(?:json)?\s+(.*?)\s*```$"#,
                                                   with: "$1", options: .regularExpression)
-        do { return try JSONDecoder().decode(Self.self, from: Data(unwrapped.utf8)) }
+        let data = Data(unwrapped.utf8)
+        guard data.count <= 16384,
+              let fields = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              Set(fields.keys) == ["action", "app", "reply"],
+              let action = fields["action"], let app = fields["app"], let reply = fields["reply"],
+              action == "none" ? (app.isEmpty && !reply.isEmpty) :
+                  (["open", "minimize", "restore"].contains(action) && SpokenNames.valid(app) && reply.isEmpty)
+        else { throw Failure("The model returned an invalid app suggestion.") }
+        do { return try JSONDecoder().decode(Self.self, from: data) }
         catch { throw Failure("The provider returned an unreadable response. Try again or turn off Suggest app actions.") }
     }
 
@@ -161,7 +185,7 @@ final class LocalChat: NSObject, URLSessionTaskDelegate {
             ] as [[String: Any]]
         }
         return try JSONSerialization.data(withJSONObject: [
-            "model": model, "stream": false, "max_tokens": 600,
+            "model": model, "stream": false, "max_tokens": 500,
             "messages": [["role": "system", "content": instructions], ["role": "user", "content": content]]
         ])
     }

@@ -208,3 +208,10 @@ can return text only. Web search requires a service selection.
 - The installed universal build passed strict signature verification on arm64 and x86_64. The packaged screen worker passed the denied and successful capture fixtures. The upstream selection ran 53 tests with 39 passing and 14 environment skips. Dry runs resolved “open GitHub” and “open geethub dekstop” to GitHub Desktop, and “open chrime” to Google Chrome.
 - After reinstall and relaunch with the same signing identity, both Zuno Settings and the macOS privacy service reported Screen Recording allowed. Settings also reported Microphone and Speech Recognition allowed, and the wake listener armed. The macOS log contained no new Zuno Screen Recording notification during the checks.
 - The initial live window read stalled in Vision’s accurate model on macOS 27. The fast model read the Zuno Settings window twice in 0.85 and 0.78 seconds and recognized the Account & Access, Permissions, and sidebar labels in both runs.
+
+## Zuno 1.1.0 · Native routing milestone
+
+- Switched the primary build to the Swift planner, Atticus bridge and native executors. Both the packaged arm64 and x86_64 slices passed the installer's signature check. The installed process reported its dedicated on-device wake listener armed.
+- ./scripts/test.sh passed command resolution, routing modes, invalid proposal rejection, WebKit submission and settings, drag behavior, temporary Finder operations and simulated Spotify playback checks. Dry runs of “open Search” and “bring up Search browser” resolved /Applications/Search.app. “open chrime and open geethub dekstop” resolved Chrome and GitHub Desktop in order.
+- The last rebuild selected fast Vision OCR and passed packaging and installation. Live microphone accuracy, OCR, provider calls, live Finder selection and Spotify playback were not exercised in this milestone.
+- The native adapter supports one reviewed AI app action. Multi-action AI plans, semantic classification, full Clover provider coverage, usage accounting and workflow learning remain pending.

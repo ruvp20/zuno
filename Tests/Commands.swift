@@ -3,6 +3,20 @@ import Foundation
 @main
 struct CommandTests {
     static func main() throws {
+        for mode in IntelligenceMode.allCases {
+            let route = try RequestRouter.route("open Search", mode: mode, provider: .compatible, allowActions: true)
+            precondition(route == .local)
+        }
+        func route(_ text: String, _ mode: IntelligenceMode) -> RequestRouter.Decision? {
+            try? RequestRouter.route(text, mode: mode, provider: .compatible, allowActions: true)
+        }
+        precondition(route("Explain gravity", .offline) == nil)
+        precondition(route("Explain gravity", .first) == .answer)
+        precondition(route("I want to open Notes", .maximum) == .proposal)
+        precondition(route("open /bin/sh", .maximum) != .proposal)
+        precondition(route("never open Notes", .maximum) == nil)
+        precondition((try? AIWindowProposal.decode(#"{"action":"open","app":"Notes","reply":"","extra":true}"#)) == nil)
+        precondition((try? AIWindowProposal.decode(#"{"action":"delete","app":"Notes","reply":""}"#)) == nil)
         let names = ["Search", "Google Chrome", "Notes", "Art and Design", "GitHub Desktop", "Terminal"]
         let apps = names.map { URL(fileURLWithPath: "/Fixtures/\($0).app") }
         func targets(_ text: String) throws -> [URL] {

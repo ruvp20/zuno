@@ -2,10 +2,9 @@
 
 ![Zuno particle-ring logo](Resources/Zuno.png)
 
-Zuno uses the Clover app by Hackyard as its base. The native voice pipeline,
-on-device wake recognizer, floating orb, Settings, dictation, meetings, and
-provider integration come from the pinned MIT-licensed Clover source.
-Zuno’s app identity, settings, and data are independent of Clover’s.
+Zuno 1.1 uses the native Swift app in Sources and the Atticus interface in ui.
+The signed app uses the existing Zuno bundle identity. The pinned Clover
+reference and its license remain in vendor/clover.
 
 ## Build and test
 
@@ -23,27 +22,32 @@ packages and signs the app. The install script places it in Applications.
 To check app resolution without opening the target, run the following command.
 
 ```sh
-python3 scripts/check-clover.py --dry-run 'open chrime'
+.build/aion --dry-run 'open Search'
+.build/aion --dry-run 'open chrime and open geethub dekstop'
 ```
 
-## Use Zuno
+The test script builds the dry-run CLI and requires Node.js for Spotify fixtures.
+The CLI dry run supports app launches. Use the app for other actions.
 
-Open **Settings → General → Hands-free** from the Zuno menu bar item. Turn on
-**Wake word** and allow Microphone and Speech Recognition when macOS asks.
-Say **“Zuno”** or **“Hey Zuno”**, then give your request after the listening
-cue. Use **Control–Option–Shift–Space** to talk directly. The default includes
-Shift so the two apps can run together with Clover’s usual shortcut.
-You can record a different shortcut in General.
+## How requests run
 
-**Speech model** under **General** switches between Apple Speech, Apple Dictation, and local Whisper. The Whisper
-controls handle model download and selection and use the locally installed
-whisper.cpp server. **Intelligence** has Clover’s provider settings,
-including API key, base URL and model selection. Supported instant app commands
-work locally. Other requests may use the provider you set up.
+Use Control–Option–Space or the orb. Enable the wake word in Voice & Sound.
+Typed and spoken submissions go through Sources/RequestRouter.swift.
 
-The Settings window is separate from the nonactivating orb. **Open at login**
-registers with macOS only when turned on. Zuno’s preferences and history live
-in `~/.config/zuno`.
+1. Local commands use Catalog to resolve installed apps and build a complete
+   list of typed steps. Missing or ambiguous targets stop planning. Finder
+   previews precede execution. Online services such as Spotify still need connectivity.
+2. Assisted app actions require Maximum capability, an OpenAI-compatible
+   provider and Suggest app actions. An unresolved app request can produce one
+   open, minimize or restore proposal. Zuno validates the target locally and
+   asks for approval before execution.
+3. Questions use the selected answer provider. Offline only permits Apple’s
+   on-device model. Offline first defaults to local commands followed by
+   answers. Commands only turns off AI. Compatible API requests require review.
+   Set the endpoint, model and Keychain key in Intelligence.
+
+The migration reads the wake name and opt-in once from the earlier Zuno
+settings. Review other settings in the native interface.
 
 For local builds, use the same Keychain code-signing identity and launch from
 `/Applications/Zuno.app`. The build automatically uses **Zuno Local Signing**
@@ -53,17 +57,15 @@ ad hoc build to a signed build. The install script checks that updates satisfy
 the installed app’s signing requirement before replacing it.
 [Apple’s signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
-If screen features report that access is unavailable, go to **Zuno Settings →
-Account & Access → Screen Recording** to open the macOS privacy pane. Enable
-the app at `/Applications/Zuno.app` and relaunch it if macOS asks. Zuno checks
-the macOS grant before using screen context. An older build’s Screen Recording
-entry may need to be replaced with the installed app.
 
-## Source and attribution
+## Roadmap
 
-The active app is built from `vendor/clover`. The previous Zuno implementation
-remains in `Sources`, `ui`, and `Tests`, with a separate
-`scripts/build-legacy.sh` command. The pinned Clover source and its notices
-are preserved in [vendor/clover](vendor/clover). The Zuno build changes are in
-[scripts/stage-clover.py](scripts/stage-clover.py), and verification results are
-in [docs/PROGRESS.md](docs/PROGRESS.md).
+- Expand the local planner with clarification turns, cross-request targets,
+  dependency tracking and structured per-step receipts.
+- Measure command coverage on held-out speech examples before adding a
+  lightweight local intent classifier. Require abstention for ambiguous matches.
+- Extend provider support using the pinned Clover message adapters. Bound plans
+  to eight steps and validate every step before execution. Add per-request usage
+  accounting and opt-in, revalidated workflows.
+- Exercise signed builds with real speech, Finder selections and authenticated
+  Spotify playback. Record evidence in [Progress](docs/PROGRESS.md).

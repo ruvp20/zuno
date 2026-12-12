@@ -39,10 +39,10 @@
         pane('box','Box &amp; Display','Your answer box. Your screen.',group('Answer box',check('float','Keep the orb above other windows') +
             check('followPointer','Follow my pointer','Open on the display containing the pointer.') + check('autoMinimize','Automatically minimize the box') +
             check('fullFold','More info when minimized')) + group('Screen',row('Share a window or display',button('zunoPickScreen','Choose screen…'),'Preview a frame, read its text, or ask a vision model.') + check('hideWhenSharing','Hide from screen sharing','Applies in compatible capture apps.'))),
-        pane('brain','Intelligence','Choose how Zuno answers. App commands run locally.', group('Answer provider',select('provider','AI provider') +
+        pane('brain','Intelligence','Choose how Zuno answers. App commands run locally.', group('Answer provider',select('intelligenceMode','Routing mode') + select('provider','AI provider') +
             '<div id="ollamaPanel">' + row('Local Ollama model',field('model','Local Ollama model','Model ID',true)) + '</div><div id="apiPanel">' +
             row('API base URL',field('apiBase','API base URL','https://provider.example/v1',true)) + row('Model',field('apiModel','API model','Model ID',true)) +
-            row('API key',button('apiKey','Set or remove key'),'Stored in Keychain for this endpoint.') + check('aiActions','Suggest app actions','Review an AI suggestion before Zuno executes it.') + '</div>')),
+            row('API key',button('apiKey','Set or remove key'),'Stored in Keychain for this endpoint.') + check('aiActions','Suggest app actions','Requires Maximum capability. Review each action before it runs.') + '</div>')),
         pane('agents','Agents','Save a local command or a sequence of commands. Zuno can run it on demand or at a daily time.',
             group('New routine',row('Name',field('routineName','Routine name','Morning apps')) + row('Command',field('routineText','Command','Open Chrome then open Notes')) +
                 row('Daily time','<input type="time" id="routineTime" aria-label="Optional daily time">','Leave empty to run on demand.') + row('Save routine',button('saveRoutine','Save'))) + '<h3>Saved routines</h3>' + list('routines')),

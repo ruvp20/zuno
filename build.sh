@@ -2,15 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p .build dist
-stage=$(mktemp -d .build/zuno-clover.XXXXXX)
+stage=$(mktemp -d .build/zuno-native.XXXXXX)
 app="$stage/Zuno.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/Zuno.iconset"
-python3 scripts/stage-clover.py "$stage" "$app"
+cp Info.plist "$app/Contents/"
+cp -R ui licenses "$app/Contents/Resources/"
+cp Resources/{Pip.wav,chrome-spotify.js,Zuno.png} docs/PROGRESS.md "$app/Contents/Resources/"
 swift scripts/icon.swift "$stage/Zuno.iconset"
 iconutil -c icns "$stage/Zuno.iconset" -o "$app/Contents/Resources/Zuno.icns"
-swiftc -module-name Zuno -O -target arm64-apple-macos26.0 "$stage/main.swift" -o "$stage/arm64" &
+compile() {
+    swiftc -enable-bare-slash-regex -D ION_APP -module-name Zuno -O -target "$1-apple-macos26.0" Sources/*.swift -o "$stage/$1"
+}
+compile arm64 &
 arm_build=$!
-swiftc -module-name Zuno -O -target x86_64-apple-macos26.0 "$stage/main.swift" -o "$stage/x86_64" &
+compile x86_64 &
 intel_build=$!
 status=0
 wait "$arm_build" || status=1
@@ -35,4 +40,4 @@ if ! mv "$app" dist/Zuno.app; then
     exit 1
 fi
 rm -rf "$stage"
-echo "Built dist/Zuno.app from the pinned Clover source"
+echo "Built dist/Zuno.app from the native Zuno sources"

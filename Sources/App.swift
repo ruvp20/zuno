@@ -97,6 +97,19 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "nativeMigration110") {
+            let settings = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/zuno/settings.json")
+            if let data = try? Data(contentsOf: settings),
+               let previous = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let enabled = previous["wakeWord"] as? Bool { defaults.set(enabled, forKey: "wake") }
+                if let name = previous["wakeWordName"] as? String,
+                   name.range(of: #"^[a-zA-Z][a-zA-Z -]{0,39}$"#, options: .regularExpression) != nil {
+                    defaults.set(name, forKey: "wakeName")
+                }
+            }
+            defaults.set(true, forKey: "nativeMigration110")
+        }
         if UserDefaults.standard.string(forKey: "wakeName")?.lowercased() == "zavrix" {
             UserDefaults.standard.set(WakePhrase.defaultName, forKey: "wakeName")
         }
@@ -671,7 +684,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 let alert = NSAlert()
                 alert.messageText = "Review the selected screen frame"
                 let endpoint = APIConfiguration.endpoint(UserDefaults.standard.string(forKey: "apiBase") ?? "")
-                let canAsk = Provider.selected == .compatible && endpoint != nil
+                let canAsk = IntelligenceMode.current.permits(.compatible) && Provider.selected == .compatible && endpoint != nil
                 alert.informativeText = canAsk
                     ? "Read text on this Mac, or send this frame and your question to " + (endpoint?.host ?? "your provider") + "."
                     : "Read text on this Mac. To ask about the image, set up a vision-capable OpenAI-compatible model in Intelligence."
@@ -751,6 +764,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                      "speechModel" where ["speech","whisper"].contains(value),
                      "whisperModel" where Whisper.models.contains(where: { $0.id == value }),
                      "whisperLanguage" where ["auto","en","hi","it","fr","de","es","ja","zh","pt"].contains(value),
+                     "intelligenceMode" where IntelligenceMode(rawValue: value) != nil,
                      "provider" where Provider(rawValue: value) != nil,
                      "search" where SearchEngine(rawValue: value) != nil,
                      "locale" where value.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil,
@@ -828,11 +842,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 return [id, Locale.current.localizedString(forIdentifier: id) ?? id]
             }.sorted { $0[1] < $1[1] }
             guard revision == settingsRevision else { return }
-            let keys = ["wake", "wakeName", "autoMinimize", "fullFold", "float", "locale", "provider", "model", "editor", "search",
+            let keys = ["intelligenceMode", "wake", "wakeName", "autoMinimize", "fullFold", "float", "locale", "provider", "model", "editor", "search",
                         "talkMode", "microphone", "menuIcon", "speak", "volume", "voiceRate", "paused", "apiBase", "apiModel", "aiActions",
                         "listeningCue", "hideWhenSharing", "uiLanguage", "speechModel", "whisperModel", "whisperLanguage",
                         "pointerRing", "followPointer", "typeImmediately", "saveDictations", "learnNames", "warmModel"]
-            var values: [String: Any] = ["provider": Provider.apple.rawValue, "search": SearchEngine.off.rawValue]
+            var values: [String: Any] = ["intelligenceMode": IntelligenceMode.current.rawValue, "provider": Provider.apple.rawValue, "search": SearchEngine.off.rawValue]
             for key in keys { if let value = UserDefaults.standard.object(forKey: key) { values[key] = value } }
             values["login"] = [.enabled, .requiresApproval].contains(SMAppService.mainApp.status)
             let icon = NSApp.applicationIconImage?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?
@@ -854,7 +868,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 "hotkey": shortcutLabel, "recording": recordingShortcut, "shortcutHint": shortcutHint,
                 "recent": recent, "requests": requestCount, "micStatus": micStatus, "accessibility": AXIsProcessTrusted(), "values": values, "platform": Host.description, "status": wakeStatus,
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-                "options": ["microphone": inputs, "locale": locales, "provider": Provider.allCases.map { [$0.rawValue, $0.rawValue] },
+                "options": ["intelligenceMode": IntelligenceMode.allCases.map { [$0.rawValue, $0.rawValue] }, "microphone": inputs, "locale": locales, "provider": Provider.allCases.map { [$0.rawValue, $0.rawValue] },
                             "search": SearchEngine.allCases.map { [$0.rawValue, $0.rawValue] }], "icon": "data:image/png;base64," + icon]
             settingsWeb.callAsyncJavaScript("window.aionSettings?.(data)", arguments: ["data": payload], in: nil, in: .page) { _ in }
         }
@@ -952,7 +966,6 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let input = normalizedCommand(text)
         let previousFailure = failedSpokenLaunch
         failedSpokenLaunch = nil
-        let command = input.lowercased()
         let provider = Provider.selected
         if spoken { voiceLog.notice("Voice request submitted") }
         requestCount += 1
@@ -963,9 +976,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             var completed = [String]()
             do {
                 let answer: String
-                if ["hi","hello","hey ion","help"].contains(command) {
+                let decision = try RequestRouter.route(input, mode: .current, provider: provider,
+                                                       allowActions: UserDefaults.standard.bool(forKey: "aiActions"))
+                switch decision {
+                case .help:
                     answer = "Try “open Safari and open Notes”, ask for the time, or ask a question."
-                } else if Catalog.isCommand(input) {
+                case .local:
                     let plans: [Step]
                     do { plans = try await catalog.plan(input) }
                     catch CommandError.missing(let name) {
@@ -1014,10 +1030,19 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                        SpokenNames.resembles(previousFailure.name, correction) {
                         SpokenNames.save(previousFailure.name, target: plan.target.deletingPathExtension().lastPathComponent)
                     }
-                } else {
+                case .answer, .proposal:
+                    if provider == .compatible {
+                        let alert = NSAlert()
+                        alert.messageText = "Send this request to your AI provider?"
+                        alert.informativeText = input
+                        alert.addButton(withTitle: "Cancel")
+                        alert.addButton(withTitle: "Send")
+                        guard alert.runModal() == .alertSecondButtonReturn else { throw Failure("Canceled before sending.") }
+                        try Task.checkCancellation()
+                    }
                     route = provider.rawValue
                     render("running", "Asking \(route)…", text)
-                    if provider == .compatible, UserDefaults.standard.bool(forKey: "aiActions") {
+                    if decision == .proposal {
                         answer = try await answerOrProposeAction(input, provider: provider)
                     } else {
                         answer = try await provider.answer(input)
@@ -1053,6 +1078,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         case .open(let target), .minimize(let target, _): plan = target
         default: throw CommandError.unsupported
         }
+        guard IntelligenceMode.current == .maximum, Provider.selected == provider,
+              UserDefaults.standard.bool(forKey: "aiActions") else { throw CommandError.unsupported }
         let alert = NSAlert()
         alert.messageText = "Approve the suggested app action?"
         alert.informativeText = proposal.action.capitalized + " " + plan.target.deletingPathExtension().lastPathComponent
