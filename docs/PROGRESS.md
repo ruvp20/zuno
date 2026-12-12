@@ -215,3 +215,35 @@ can return text only. Web search requires a service selection.
 - ./scripts/test.sh passed command resolution, routing modes, invalid proposal rejection, WebKit submission and settings, drag behavior, temporary Finder operations and simulated Spotify playback checks. Dry runs of “open Search” and “bring up Search browser” resolved /Applications/Search.app. “open chrime and open geethub dekstop” resolved Chrome and GitHub Desktop in order.
 - The last rebuild selected fast Vision OCR and passed packaging and installation. Live microphone accuracy, OCR, provider calls, live Finder selection and Spotify playback were not exercised in this milestone.
 - The native adapter supports one reviewed AI app action. Multi-action AI plans, semantic classification, full Clover provider coverage, usage accounting and workflow learning remain pending.
+
+## Zuno 2.0.0 · Native rebuild and routing
+
+- Rebuilt from Swift sources with the existing Zuno signing requirement, logo, Atticus panel and Clover reference. The initial universal packaging, command and settings checks, WebKit overlay, temporary Finder tests and Spotify fixtures passed. Eight generated speech files passed transcription and typed target checks. These files do not measure the microphone wake rate.
+- Added local paraphrase classification, two recent app references, named workflows, concurrent pairs of independent launches, and up to eight reviewed model proposals. Added screen selection cropping, provider profiles and token / cost accounting.
+- First routing run on Apple M4 measured 180 warm requests per group. Direct p95 was 3.71 ms and paraphrase p95 was 2.83 ms with zero wrong targets. First request including registry load took 719.67 ms. Moved discovery to a background startup task. The final release also overlaps recognition renewals and checks the existing microphone authorization before requesting permission.
+
+### Signed installation and idle inspection
+
+- The signed 2.0.0 build matched the prior designated requirement. Installation, binary comparison, signature checks and launch passed. The dedicated listener armed. The only indexed bundle was /Applications/Zuno.app.
+- ./scripts/test.sh, ./scripts/provider-test.sh and ./scripts/speech-test.sh passed. Provider transport used a loopback HTTP fixture with model discovery, JPEG messages, both response formats, Azure classic and metadata accounting. Dry runs resolved Search, GitHub, and the typo pair “chrime” and “geethub dekstop” correctly.
+- A warm benchmark rerun measured direct p95 3.86 ms and paraphrase p95 3.43 ms. Idle inspection found continuous orb rendering. Changed the panel to settle after 2.2 seconds, deferred Settings initialization and batched the wake buffer cleanup.
+
+### Voice path verification
+
+- The first optimized installation armed with the keyword listener. A local synthesized “Hey Zuno, what time is it?” played through the Mac speakers did not produce a wake event. This differs from the eight passing file tests, which directly exercised the continuous on-device analyzer. Switched the default Apple Speech path to that analyzer and exposed both choices in Voice & Sound. Whisper still uses the separate keyword listener. Requested mono 16 kHz audio following the Clover reference.
+- Reverse region dragging, bounds, aspect padding, crop-only OCR, JPEG and reset passed with a generated test frame. Idle measurements of the keyword build over 30 samples including three WebKit helpers gave median 3.30% CPU and 192.98 MiB summed RSS.
+
+### Continuous on-device recognition
+
+- The continuous build launched from Applications and logged an armed on-device listener. A second synthesized speaker-to-microphone check produced no wake event. The original eight file cases passed. A new 16 kHz real-time fixture for the same question correctly heard the wake word, then reported “what  time is it?” with two spaces. The planner rejected that transcript. Added horizontal whitespace normalization while retaining multiline input rejection.
+
+- The 16 kHz time case passed after normalization. The new Rishi voice fixture produced “open  Geet Hub.”, which failed target resolution. Added “Geet Hub” and “Geet Hub Desktop” as explicit spoken aliases, with fixture coverage and the usual installed-app check.
+
+### Release verification · 2026-12-12
+
+- ./build.sh and ./scripts/install.sh completed separately. The launch was separate again. /Applications/Zuno.app reports 2.0.0, com.ruvp20.ion, Zuno Local Signing, x86_64 and arm64. Strict signature verification passed for both slices. A recursive diff with the staging bundle was empty. The installer placed the previous installation in Trash. The staging copy also went to Trash after the ZIP passed unzip -tq. The running process reported “Wake listener armed: Continuous Apple Speech · on device”.
+- ./scripts/test.sh passed command resolution, context expiry and browser carryover, routine expansion, sequential and concurrent scheduling, approval plan decoding, provider payloads, orb drags, WebKit settings navigation and usage, temporary Finder operations, mocked Spotify playback, microphone exclusion, scheduled routine recurrence, crop-only Vision OCR and loopback provider HTTP. One intermediate run stopped because a source file changed during compilation. The final suite exited 0.
+- ./scripts/speech-test.sh exited 0 with ten successful generated-audio cases. Two used real-time mono 16 kHz playback into the analyzer. “what  time is it?” produced a clock action and “open  Geet Hub.” produced GitHub Desktop. CLI dry runs resolved Search, GitHub, Geet Hub, and the compound “open chrime and open geethub dekstop” to the expected installed apps.
+- ./scripts/benchmark.sh reported 180 direct requests at 2.91 ms median, 4.13 ms p95, and 180 paraphrases at 2.72 ms median, 3.19 ms p95. No routing or target errors. First direct request took 255.71 ms. The report in PERFORMANCE.md includes resource measurements and archive identity.
+- Live limitations remain. Both speaker-to-microphone attempts lacked a wake event. No human wake rate has been established. Spotify playback with a logged-in account, live Finder selection, system screen-picking approval, external provider accounts, Intel execution, extended battery and thermal behavior remain unverified. The typed workflow scheduler overlaps independent launches only. Context is bounded and local classification uses fixed phrase features. The app does not implement upstream streaming, provider tool loops or generalized workflow inference.
+- Final idle sample with the on-device listener and three WebKit helpers measured 4.95% median CPU and 190.87 MiB median summed RSS over 30 readings. Both targets remain open. Spotlight and a scan of accessible directories under Applications and the user home returned only /Applications/Zuno.app. The scan reported 545 permission errors in protected locations. One Zuno process was running.

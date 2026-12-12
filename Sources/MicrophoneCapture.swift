@@ -20,7 +20,7 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
                     guard let device else { throw Failure("Choose an available microphone in Voice & Sound.") }
                     let input = try AVCaptureDeviceInput(device: device)
                     let output = AVCaptureAudioDataOutput()
-                    output.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 1,
+                    output.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVNumberOfChannelsKey: 1, AVSampleRateKey: 16000,
                                             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true]
                     output.setSampleBufferDelegate(self, queue: self.sampleQueue)
                     guard self.session.canAddInput(input), self.session.canAddOutput(output) else {

@@ -76,6 +76,18 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
               if (document.querySelector('[data-k="wakeWord"]').disabled) throw Error('wake toggle');
               const data = {version:'0.4.0',platform:'macOS',status:'Listening for “Zuno” or “Hey Zuno”.',options:{microphone:[['automatic','System default']]},values:{wake:true,wakeName:'Zuno',talkMode:'toggle',volume:0.4,voiceRate:175,microphone:'automatic'}};
               aionSettings(data);
+              data.usage = [{service:'Fixture', model:'test', input:13, output:7, cost:0.25, estimated:true, elapsed:80}];
+              data.values.wakeEngine = 'continuous';
+              data.values.provider = 'OpenAI-compatible API';
+              data.values.service = 'Azure OpenAI';
+              data.options.service = [['Azure OpenAI','Azure OpenAI']];
+              aionSettings(data);
+              if (document.querySelector('[data-k=wakeEngine]').value !== 'continuous') throw Error('wake engine');
+              const totals = document.getElementById('usageTotals').textContent;
+              if (!totals.includes('20') || !totals.includes('$0.25000') || !document.getElementById('usageEntries').textContent.includes('Fixture')) throw Error('usage totals');
+              if (document.getElementById('apiPanel').hidden || document.getElementById('azureOptions').hidden) throw Error('provider settings');
+              window.showModels(['test']);
+              if (document.getElementById('availableModels').options.length !== 2) throw Error('model list');
               const wake = document.querySelector('[data-k=wakeWord]');
               if (!wake.checked || document.querySelector('[data-k=wakeWordName]').value !== 'Zuno') throw Error('saved wake settings');
               const mute = document.querySelector('[data-k=speak]');
@@ -88,7 +100,7 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
                 if (!document.getElementById(button.dataset.s).classList.contains('on')) throw Error('navigation '+button.dataset.s);
               }
               st.tab('voice');
-              for (const id of ['agentsnav','saveRoutine','dictate','meetingClip','saveNote','saveAlias','editRoutines','configureProvider','releases','privacy-speech','whisperDownload']) {
+              for (const id of ['loadModels','clearUsage','agentsnav','saveRoutine','dictate','meetingClip','saveNote','saveAlias','editRoutines','configureProvider','releases','privacy-speech','whisperDownload']) {
                 const control = document.getElementById(id);
                 if (control.disabled || !control.onclick) throw Error('missing behavior for '+id);
               }

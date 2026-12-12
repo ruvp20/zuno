@@ -2,7 +2,9 @@
 
 ![Zuno particle-ring logo](Resources/Zuno.png)
 
-Zuno 1.1 uses the native Swift app in Sources and the Atticus interface in ui.
+Zuno 2.0 is a native Swift assistant for macOS. It uses Zuno’s own command
+planner, a movable Atticus spatial orb, and the Clover palette, audio cue,
+local wake strategy and provider formats.
 The signed app uses the existing Zuno bundle identity. The pinned Clover
 reference and its license remain in vendor/clover.
 
@@ -13,6 +15,8 @@ Requires macOS 26 or later, the macOS 26 SDK or later, and Python 3.
 ```sh
 ./build.sh
 ./scripts/test.sh
+./scripts/speech-test.sh
+./scripts/benchmark.sh
 ./scripts/install.sh
 open -a /Applications/Zuno.app
 ```
@@ -28,6 +32,11 @@ To check app resolution without opening the target, run the following command.
 
 The test script builds the dry-run CLI and requires Node.js for Spotify fixtures.
 The CLI dry run supports app launches. Use the app for other actions.
+The test suite requires a graphical session and runs a temporary loopback provider
+fixture. The speech fixtures require local English recognition assets and the
+Samantha, Rishi and Daniel voices. Benchmarks expect Search, Google Chrome,
+GitHub Desktop and Notes to be installed. The installer moves the previous
+verified installation to Trash after a successful replacement. Launch is separate.
 
 ## How requests run
 
@@ -37,10 +46,11 @@ Typed and spoken submissions go through Sources/RequestRouter.swift.
 1. Local commands use Catalog to resolve installed apps and build a complete
    list of typed steps. Missing or ambiguous targets stop planning. Finder
    previews precede execution. Online services such as Spotify still need connectivity.
-2. Assisted app actions require Maximum capability, an OpenAI-compatible
-   provider and Suggest app actions. An unresolved app request can produce one
-   open, minimize or restore proposal. Zuno validates the target locally and
-   asks for approval before execution.
+2. Assisted actions require Maximum capability, Provider API and Suggest app
+   actions. For eligible requests outside the local grammar, Zuno can review
+   up to eight open, minimize or restore proposals. Each app must resolve
+   locally. The complete plan needs explicit approval. A failed local command
+   stays local and a model cannot return a shell command for execution.
 3. Questions use the selected answer provider. Offline only permits Apple’s
    on-device model. Offline first defaults to local commands followed by
    answers. Commands only turns off AI. Compatible API requests require review.
@@ -58,14 +68,36 @@ the installed app’s signing requirement before replacing it.
 [Apple’s signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
 
-## Roadmap
+## Using the new features
 
-- Expand the local planner with clarification turns, cross-request targets,
-  dependency tracking and structured per-step receipts.
-- Measure command coverage on held-out speech examples before adding a
-  lightweight local intent classifier. Require abstention for ambiguous matches.
-- Extend provider support using the pinned Clover message adapters. Bound plans
-  to eight steps and validate every step before execution. Add per-request usage
-  accounting and opt-in, revalidated workflows.
-- Exercise signed builds with real speech, Finder selections and authenticated
-  Spotify playback. Record evidence in [Progress](docs/PROGRESS.md).
+- Say “Zuno” or “Hey Zuno” followed by a request. Voice & Sound lets you
+  select the input, listening cue and wake listener. Continuous Apple Speech
+  is the default. The dedicated Clover-style listener is also available, and
+  is used for Whisper. The microphone pauses during spoken
+  responses. The idle orb settles after 2.2 seconds and animates on interaction.
+- Try “fire up Chrome, then go to spotify.com” or “open Notes and open GitHub”.
+  Distinct adjacent launches can overlap in pairs. Explicit order, file, media,
+  browser and window actions remain sequential. Chrome playback depends on
+  its Automation permission, browser scripting settings and Spotify login.
+- Try “minimize it”, “restore the other one” or “put them side by side”.
+  Each of the two most recent successful app targets expires after two minutes.
+  Clearing recent requests clears that context. Use Memory for local app aliases.
+- Save a local plan under a unique name in Agents. Say “run my Work” for a
+  routine called Work. The current registry and normal approvals apply again.
+- Select a window or display with the system picker. Drag in the preview to
+  crop and double-click to reset. Read text locally or review the selected
+  image before asking a compatible vision model.
+- In Intelligence select Provider API, a service, endpoint and model ID. Fetch
+  models when the endpoint supports it. Credentials are kept in Keychain.
+  Usage shows the latest 200 API calls with model, tokens, time and known cost.
+  Enter optional per-million input/output USD rates for an estimate when the
+  provider omits cost. Missing figures appear as a dash. No prompts or image
+  data are stored in usage entries. Clear usage removes these records.
+
+## Verification and limits
+
+See [progress](docs/PROGRESS.md), [measurements](docs/PERFORMANCE.md) and
+[upstream pins](docs/UPSTREAM.md). The local classifier uses a small fixed
+phrase vocabulary and synonyms. It does not train on conversations. The API
+layer uses reviewed, non-streaming HTTP requests and excludes upstream agent
+loops. Availability of remote models and image inputs depends on the endpoint.

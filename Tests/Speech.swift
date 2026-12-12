@@ -13,6 +13,8 @@ struct SpeechTest {
         precondition(WakePhrase.command("Zuno!") == "")
         precondition(WakePhrase.command("Zuno, open GitHub") == "open GitHub")
         precondition(WakePhrase.command("Zoo no, open Notes") == "open Notes")
+        precondition(WakePhrase.command("Hey Juno, open Notes") == "open Notes")
+        precondition(WakePhrase.command("Juno spacecraft") == nil)
         precondition(WakePhrase.command("Zunoish") == nil)
         precondition(WakePhrase.command("ion engines") == nil)
         precondition(WakePhrase.command("I was telling Zuno something") == nil)
@@ -52,12 +54,17 @@ struct SpeechTest {
             let apps = ["GitHub Desktop", "Notes", "Google Chrome"].map { URL(fileURLWithPath: "/Fixtures/" + $0 + ".app") }
             guard wakes == 1, WakePhrase.command(text) == nil,
                   let plans = try? Catalog.steps(text, apps: apps, search: .off, spokenNames: SpokenNames.vocabulary()) else { exit(1) }
+            if CommandLine.arguments.last == "--clock" {
+                guard plans.count == 1, case .clock(date:false) = plans[0] else { exit(1) }
+                exit(0)
+            }
             let targets = plans.compactMap { step in
                 if case .open(let plan) = step { return plan.target }
                 return nil
             }
             let expected: [URL]
             switch CommandLine.arguments.last {
+            case "--github": expected = [apps[0]]
             case "--notes-only": expected = [apps[1]]
             case "--chrome-github": expected = [apps[2], apps[0]]
             default: expected = [apps[0], apps[1]]
@@ -65,9 +72,12 @@ struct SpeechTest {
             guard plans.count == expected.count, targets == expected else { exit(1) }
             exit(0)
         }
+        let live = ["--clock", "--github"].contains(CommandLine.arguments.last ?? "")
+        if live { precondition(file.processingFormat.sampleRate == 16000 && file.processingFormat.channelCount == 1) }
         while file.framePosition < file.length {
             try file.read(into: buffer)
             feed.append(buffer)
+            if live { try await Task.sleep(for: .seconds(Double(buffer.frameLength)/16000)) }
         }
         // The normal wake listener must submit after a pause, without a manual finish.
         try await Task.sleep(for: .seconds(15))

@@ -311,6 +311,37 @@
   .meeting-controls[open] summary::before { transform:rotate(90deg); }
   .meeting-controls summary:focus-visible { outline:2px solid var(--accent);border-radius:5px; }
   #dictation .field { text-align:left; }
+
+  /* Zuno controls use Clover’s warm surfaces and the native Atticus layout. */
+  :root {
+    --bg:#faf8f3; --card:#fff; --side:#f1eee7; --fg:#201e1a; --fg2:#615d55;
+    --fg3:#736d63; --accent:#237a52; --blue-rgb:40,145,96; --green:#29875e;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --bg:#1b1b19; --card:#252522; --side:#161715; --fg:#f6f4ee; --fg2:#c4bfb4;
+      --fg3:#a6a398; --accent:#66d3a0; --blue-rgb:62,174,124; --green:#359a6d;
+    }
+  }
+  nav button.on { background:rgba(var(--blue-rgb),.15); color:var(--accent); font-weight:600 }
+  nav button.on::before { display:none }
+  nav button { height:31px; margin-block:1px }
+  nav .ni { border-radius:7px; filter:saturate(.68) }
+  .me img { border-radius:10px }
+  main h1 { font-size:26px; letter-spacing:-.035em }
+  main .group { border-radius:15px }
+  main .row { min-height:51px }
+  main .row .t { min-width:0; overflow-wrap:anywhere }
+  #usageTotals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:20px }
+  #usageTotals div { padding:15px; background:var(--card); border:1px solid var(--line); border-radius:14px }
+  #usageTotals span { color:var(--fg2); font-size:12px }
+  #usageTotals strong { display:block; margin-top:7px; font-size:19px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+  #usageTotals div:first-child { background:rgba(var(--blue-rgb),.14); color:var(--accent) }
+  #usageEntries { max-height:235px; overflow:auto; margin-top:8px; font-variant-numeric:tabular-nums }
+  #usageEntries .row { padding-block:12px }
+  #apiPanel select, #brain select { max-width:235px }
+  #brain input.field { max-width:245px }
+  #agents .row input.field { width:62% }
 </style></head><body>
 
 <nav>

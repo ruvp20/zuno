@@ -15,6 +15,7 @@
     const pane = (id, label, desc, content) => '<section id="' + id + '"><h1>' + label + '</h1><p class="lede">' + desc + '</p>' + content + '</section>';
     const list = id => '<div class="group" id="' + id + '"></div>';
     const languages = [['auto','Automatic'],['en','English'],['it','Italiano'],['es','Español'],['fr','Français'],['de','Deutsch']];
+    const logoStatus = document.querySelector('.me span');
     $('agentsnav').dataset.s = 'agents';
     main.innerHTML = [
         pane('general','General','Your shortcut. Your way to talk.',
@@ -29,6 +30,7 @@
         pane('voice','Voice &amp; Sound','How Zuno hears you and talks back.',
             group('Listening',select('microphone','Microphone') + select('locale','On-device speech language') +
                 row('Wake word',field('wakeWordName','Wake name','Zuno',true) + '<label class="sw"><input aria-label="Wake word" type="checkbox" data-k="wakeWord"></label>','<span id="wakeStatus" role="status"></span><br><span id="detector"></span>') +
+                '<div id="wakeEnginePanel">' + select('wakeEngine','Wake listener',[['continuous','Continuous · Apple Speech'],['keyword','Dedicated · Clover style']]) + '</div>' +
                 select('speechModel','Speech model',[['speech','Apple Speech'],['whisper','Whisper · whisper.cpp']])) +
             '<div id="whisperPanel">' + group('Local Whisper',select('whisperModel','Whisper model',[['small','Small · 190 MB'],['turbo','Turbo · 574 MB'],['large','Large v3 · 1.1 GB']]) +
                 select('whisperLanguage','Language',languages.concat([['hi','Hindi'],['ja','Japanese'],['zh','Chinese'],['pt','Portuguese']])) +
@@ -38,12 +40,16 @@
                 row('Listening sound',button('zunoTestCue','Play Pip')) + range('volume','Sound volume',0,0.6,0.01))),
         pane('box','Box &amp; Display','Your answer box. Your screen.',group('Answer box',check('float','Keep the orb above other windows') +
             check('followPointer','Follow my pointer','Open on the display containing the pointer.') + check('autoMinimize','Automatically minimize the box') +
-            check('fullFold','More info when minimized')) + group('Screen',row('Share a window or display',button('zunoPickScreen','Choose screen…'),'Preview a frame, read its text, or ask a vision model.') + check('hideWhenSharing','Hide from screen sharing','Applies in compatible capture apps.'))),
+            check('fullFold','More info when minimized')) + group('Screen',row('Share a window or display',button('zunoPickScreen','Choose screen…'),'Drag over the preview to share just a region.') + check('hideWhenSharing','Hide from screen sharing','Applies in compatible capture apps.'))),
         pane('brain','Intelligence','Choose how Zuno answers. App commands run locally.', group('Answer provider',select('intelligenceMode','Routing mode') + select('provider','AI provider') +
             '<div id="ollamaPanel">' + row('Local Ollama model',field('model','Local Ollama model','Model ID',true)) + '</div><div id="apiPanel">' +
-            row('API base URL',field('apiBase','API base URL','https://provider.example/v1',true)) + row('Model',field('apiModel','API model','Model ID',true)) +
-            row('API key',button('apiKey','Set or remove key'),'Stored in Keychain for this endpoint.') + check('aiActions','Suggest app actions','Requires Maximum capability. Review each action before it runs.') + '</div>')),
-        pane('agents','Agents','Save a local command or a sequence of commands. Zuno can run it on demand or at a daily time.',
+            select('service','Service') + '<div id="azureOptions">' + row('API version', field('azureVersion','Azure version','v1',true)) + '</div>' +
+            row('API base URL',field('apiBase','API base URL','https://provider.example/v1',true)) + row('Model or deployment',field('apiModel','API model','Model ID',true)) +
+            row('Available models',button('loadModels','Fetch models') + '<select id="availableModels" aria-label="Available models" hidden></select>') +
+            row('API key',button('apiKey','Set or remove key'),'Stored in Keychain for this endpoint.') + row('Input · USD per million',field('inputRate','Input price','Optional',true)) +
+            row('Output · USD per million',field('outputRate','Output price','Optional',true)) +
+            check('aiActions','Suggest app actions','Requires Maximum capability. Review each action before it runs.') + '</div>')),
+        pane('agents','Agents','Name a routine, then say “Run morning apps” or choose a daily time.',
             group('New routine',row('Name',field('routineName','Routine name','Morning apps')) + row('Command',field('routineText','Command','Open Chrome then open Notes')) +
                 row('Daily time','<input type="time" id="routineTime" aria-label="Optional daily time">','Leave empty to run on demand.') + row('Save routine',button('saveRoutine','Save'))) + '<h3>Saved routines</h3>' + list('routines')),
         pane('dictation','Dictation','Speak for up to one minute. Finish to copy the transcript to your clipboard.',
@@ -56,6 +62,8 @@
             group('App names',row('Name Zuno hears',field('heardName','Name Zuno hears','Geet hub')) + row('Installed app',field('targetName','Installed app','GitHub Desktop')) +
                 row('Add name',button('saveAlias','Add'))) + list('aliases')),
         pane('usage','Usage','The last five completed requests stay in memory for this session.',
+            '<div id="usageTotals"></div>' +
+            group('AI calls',row('Latest 200 calls',button('clearUsage','Clear usage'),'Costs use provider data or your model rates. A dash means unavailable.')) + list('usageEntries') +
             group('History',row('Requests','<span id="stats"></span>') + row('Search',field('askq','Search asks and answers')) + row('Forget this conversation',button('clearRecent','Forget'))) + list('asklist')),
         pane('account','Account &amp; Access','Review the macOS permissions used by Zuno.',
             group('Permissions',[['mic','Microphone'],['speech','Speech Recognition'],['ax','Accessibility'],['screen','Screen Recording'],['auto','Automation']].map(([k,v]) => row(v,button('privacy-'+k,'Open Settings'),'<span id="perm-'+k+'"></span>')).join('')) +
@@ -97,8 +105,16 @@
         if (!$('results').childElementCount) $('results').textContent = 'No matching settings.';
     };
     $('setq').onkeydown = e => { if (e.key === 'Escape') tab('general'); };
+    window.showModels = names => {
+        const select = $('availableModels');
+        select.replaceChildren(new Option('Choose…',''), ...names.map(name => new Option(name, name)));
+        select.hidden = !names.length;
+    };
+    $('availableModels').onchange = event => {
+        if (event.target.value) send({aion:'set', key:'apiModel', value:event.target.value});
+    };
     const action = (id, name = id, extra = () => ({})) => $(id).onclick = () => send({do:name,...extra()});
-    for (const id of ['resetHotkey','quit','testVoice','apiKey','github','whatsNew','releases','clearRecent','feedbackOpen','whisperInstall']) action(id);
+    for (const id of ['loadModels','clearUsage','resetHotkey','quit','testVoice','apiKey','github','whatsNew','releases','clearRecent','feedbackOpen','whisperInstall']) action(id);
     action('change','record'); action('zunoPickScreen','chooseScreen'); action('zunoTestCue','testListeningCue');
     for (const key of ['mic','speech','ax','screen','auto']) action('privacy-'+key,'privacy',() => ({key}));
     action('saveRoutine','saveRoutine',() => ({title:$('routineName').value, text:$('routineText').value, time:$('routineTime').value}));
@@ -127,6 +143,36 @@
         }
         $(list).append(line);
     }
+    function usage(rows) {
+        const totals = $('usageTotals');
+        totals.replaceChildren();
+        const money = value => '$' + value.toFixed(5);
+        const counted = rows.filter(r => Number.isFinite(r.input) && Number.isFinite(r.output));
+        const priced = rows.filter(r => Number.isFinite(r.cost));
+        const tokens = counted.reduce((sum, r) => sum + r.input + r.output, 0);
+        const cost = priced.reduce((sum, r) => sum + r.cost, 0);
+        const metrics = [
+            ['API calls', rows.length],
+            ['Known tokens', counted.length ? tokens.toLocaleString() : '—'],
+            [priced.some(r => r.estimated) ? 'Est. known cost' : 'Known cost', priced.length ? money(cost) : '—']
+        ];
+        for (const [title, value] of metrics) {
+            const card = document.createElement('div');
+            const label = document.createElement('span');
+            const amount = document.createElement('strong');
+            label.textContent = title;
+            amount.textContent = value;
+            card.append(label, amount);
+            totals.append(card);
+        }
+        $('usageEntries').replaceChildren();
+        for (const r of rows) {
+            const costText = Number.isFinite(r.cost) ? (r.estimated ? '≈ ' : '') + money(r.cost) : '—';
+            item('usageEntries', r.service + ' · ' + r.model,
+                [String(r.input ?? '—') + ' in', String(r.output ?? '—') + ' out', costText, r.elapsed + ' ms'].join('  ·  '));
+        }
+        if (!rows.length) item('usageEntries','No API calls recorded.','');
+    }
     function history() {
         $('asklist').replaceChildren();
         const q = $('askq').value.toLowerCase();
@@ -136,7 +182,9 @@
     $('askq').oninput = history;
     window.zunoWakeStatus = s => { $('wakeStatus').textContent = s; };
     window.aionSettings = next => {
+        const old = data.values || {};
         data = next; const v = data.values || {};
+        if (old.service !== v.service || old.apiBase !== v.apiBase) window.showModels([]);
         for (const n of document.querySelectorAll('[data-k]')) {
             const k = keys[n.dataset.k] || n.dataset.k;
             const opts = data.options?.[k];
@@ -150,6 +198,7 @@
             } else if (n !== document.activeElement || n.tagName === 'SELECT') n.value = v[k] ?? '';
         }
         if (lastLanguage !== v.uiLanguage) { lastLanguage = v.uiLanguage; window.i18n?.setLanguage(lastLanguage || 'auto'); }
+        if (logoStatus) logoStatus.textContent = v.paused ? 'Paused' : v.intelligenceMode || 'Offline first';
         $('shortcut').textContent = [data.hotkey, data.shortcutHint].filter(Boolean).join(' · ');
         $('change').textContent = data.recording ? 'Cancel recording' : 'Change Shortcut';
         $('resetHotkey').hidden = data.hotkey === '⌃⌥Space';
@@ -157,7 +206,10 @@
         if (data.icon) $('icon').src = data.icon;
         $('nativeNotice').textContent = data.notice || '';
         $('voiceRateOut').textContent = ((v.voiceRate || 175)/175).toFixed(1) + '×'; $('volumeOut').textContent = Math.round((v.volume || 0)/0.6*100) + '%';
+        usage(data.usage || []);
+        $('azureOptions').hidden = v.service !== 'Azure OpenAI';
         $('apiPanel').hidden = v.provider !== 'OpenAI-compatible API'; $('ollamaPanel').hidden = v.provider !== 'Ollama';
+        $('wakeEnginePanel').hidden = v.speechModel === 'whisper';
         $('whisperPanel').hidden = v.speechModel !== 'whisper'; $('detector').textContent = v.wake ? data.detector || '' : '';
         const w = data.whisper || {}, model = w.models?.find(m => m.id === v.whisperModel);
         const downloading = model?.progress != null;

@@ -14,7 +14,7 @@ enum SpokenNames {
         (defaults.dictionary(forKey: preference) as? [String: String] ?? [:]).filter { valid($0.key) && valid($0.value) }
     }
     static func vocabulary(_ defaults: UserDefaults = .standard) -> [String: String] {
-        let github = ["geitub", "geethub", "guitab", "gitub", "git tub", "git hub", "get hub", "gith ub"]
+        let github = ["geitub", "geethub", "geet hub", "geet hub desktop", "guitab", "gitub", "git tub", "git hub", "get hub", "gith ub"]
         return Dictionary(uniqueKeysWithValues: github.map { ($0, "GitHub Desktop") })
             .merging(learned(defaults)) { _, correction in correction }
     }

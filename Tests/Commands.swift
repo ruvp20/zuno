@@ -44,7 +44,7 @@ struct CommandTests {
         guard misheard.count == 2, case .open(let github) = misheard[0],
               case .minimize(let minimized, true) = misheard[1] else { fatalError("Spoken command routing failed") }
         precondition(github.target == apps[4] && minimized.target == github.target)
-        for heard in ["GeetHub", "Guitab"] {
+        for heard in ["GeetHub", "Geet Hub", "Geet Hub Desktop", "Guitab"] {
             let target = try resolve(heard, among: apps, spokenNames: SpokenNames.vocabulary())
             precondition(target.target == apps[4])
         }
@@ -65,6 +65,9 @@ struct CommandTests {
         } catch CommandError.ambiguous { }
         precondition((try? targets("open /Chrime")) == nil)
         precondition((try? targets("open xyz")) == nil)
+        precondition(normalizedCommand("what  time is it?") == "what time is it")
+        precondition(normalizedCommand("open\tGitHub  Desktop") == "open GitHub Desktop")
+        precondition((try? targets("open Chrome\nopen Notes")) == nil)
         let spokenTime = try Catalog.steps("Hey, Zuno, what time is it?", apps: apps, search: .off)
         guard spokenTime.count == 1, case .clock(date: false) = spokenTime[0] else {
             fatalError("A punctuated wake prefix should route to the local clock")
@@ -112,6 +115,52 @@ struct CommandTests {
         guard finder.count == 2, case .files(.create("Projects", scope: "Desktop")) = finder[1] else {
             fatalError("Finder workflow failed")
         }
+        var context = RequestContext()
+        let now = Date()
+        context.remember(.open(AppOpenPlan(target: apps[1])), now: now)
+        context.remember(.open(AppOpenPlan(target: apps[2])), now: now)
+        let pair = try Catalog.steps("put them side by side", apps: apps, search: .off, recent: context.recent(now: now))
+        guard case .place(let left, true) = pair[0], case .place(let right, false) = pair[1],
+              left.target == apps[1], right.target == apps[2] else { fatalError("Wrong previous targets") }
+        precondition(context.recent(now: now.addingTimeInterval(121)).isEmpty)
+        let follow = try Catalog.steps("minimize it", apps: apps, search: .off, recent: context.recent(now: now))
+        guard case .minimize(let target, true) = follow.first, target.target == apps[2] else { fatalError("Wrong context") }
+        let ordered = IntentClassifier.canonical("Fire up Chrome, then stash away Notes")
+        let routed = try RequestRouter.route(ordered, mode: .offline, provider: .rules, allowActions: false)
+        let compoundIntent = try Catalog.steps(ordered, apps: apps, search: .off)
+        guard routed == .local, compoundIntent.count == 2, case .open = compoundIntent[0], case .minimize(_, true) = compoundIntent[1] else { fatalError("Compound intent lost") }
+        for text in ["never fire up Chrome", "do not shut down Notes", "how do I switch to Notes", "fire away Chrome"] {
+            precondition(IntentClassifier.canonical(text) == text)
+        }
+        context.remember(.open(AppOpenPlan(target: apps[1])), now: now.addingTimeInterval(110))
+        let valid = context.recent(now: now.addingTimeInterval(125))
+        precondition(valid.count == 1)
+        let nav = try Catalog.steps("go to spotify.com", apps: apps, search: .off, recent: valid)
+        guard case .page(_, let recentBrowser) = nav.first, recentBrowser == apps[1] else { fatalError("Lost browser") }
+        let rows = [["title":"Work","text":"open Notes and open Chrome"]]
+        let work = try Workflow.expand("run my work", rows: rows)
+        precondition((try? Workflow.expand("run my work", rows: rows + rows)) == nil)
+        let steps = try Catalog.steps(work, apps: apps, search: .off)
+        precondition(Schedule.batches(steps, request: work) == [[0,1]])
+        precondition(Schedule.batches(steps, request: "open Notes then open Chrome") == [[0],[1]])
+        let plan = try AIWindowProposal.plan(#"[{"action":"open","app":"Notes","reply":""},{"action":"minimize","app":"Notes","reply":""}]"#)
+        precondition(plan.count == 2)
+        precondition((try? AIWindowProposal.plan("[]")) == nil)
+        precondition((try? AIWindowProposal.plan(#"[{"action":"open","app":"Notes","reply":""},{"action":"delete","app":"Notes","reply":""}]"#)) == nil)
+        for service in Service.allCases {
+            let profile = ProviderProfile(service: service, base: service.base.isEmpty ? "https://example.invalid/v1" : service.base, model: "test", version: "v1")
+            let request = try profile.request(instructions: "Answer", prompt: "Hello", jpeg: Data([1,2]), key: "fixture")
+            precondition(request.url?.path.hasSuffix(service.usesMessages ? "/messages" : "/chat/completions") == true)
+            precondition(profile.modelsURL?.path.hasSuffix("/models") == true)
+            let field = service.usesMessages ? "x-api-key" : service == .azure ? "api-key" : "Authorization"
+            precondition(request.value(forHTTPHeaderField: field)?.contains("fixture") == true)
+            let metrics = UsageEntry(profile: profile, data: Data(#"{"usage":{"prompt_tokens":13,"completion_tokens":7,"cost":0.25}}"#.utf8), elapsed: 70)
+            precondition(metrics.input == 13 && metrics.output == 7 && metrics.cost == 0.25)
+            precondition(UsageEntry(profile: profile, data: nil, elapsed: 1).cost == nil)
+        }
+        let message = try LocalChat.decode(Data(#"{"content":[{"type":"text","text":"hello"}]}"#.utf8))
+        precondition(message == "hello")
+        print("Context, workflow, execution order, proposals, usage and \(Service.allCases.count) provider request formats passed")
         let duplicate = URL(fileURLWithPath: "/Other/Search.app")
         precondition((try? resolve("Search", among: apps + [duplicate])) == nil)
         precondition((try? SearchEngine.off.url(for: "query")) == nil)

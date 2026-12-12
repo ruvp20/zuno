@@ -25,6 +25,7 @@ enum CommandError: LocalizedError {
 
 func normalizedCommand(_ text: String) -> String {
     text.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: #"[\t\p{Zs}]+"#, with: " ", options: .regularExpression)
         .replacingOccurrences(of: #"(?i)^(?:hey[\s,.!–—-]+(?:zuno|zoo[ -]?no|zavrix|aion|ion|jarvis)[\s,.!?:–—-]+)?(?:(?:please|can you|could you|would you)\s+)*"#,
                               with: "", options: .regularExpression)
         .replacingOccurrences(of: #"(?i)(^|\b(?:and then|and|then|before|after)\s+)(open|quit|close|exit|launch|start|bring up|minimi[sz]e|maximi[sz]e|restore),[ \t]*"#,

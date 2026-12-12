@@ -453,6 +453,12 @@
   #updated button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
   #updated-box:not([hidden]), #updated-ready:not([hidden]) { display: block; margin-top: 2px; text-align: left; text-decoration: none; }
   body.dictate #updated { display: none; }
+  /* Clover's dark palette on the Atticus glass panel. */
+  :root { --accent: #4cc38a; --fg2: #d1ccc2; --blue-dark-rgb: 76,195,138; --blue-dark-hover-rgb: 114,215,164; }
+  body { color: #f4f1ea; }
+  #orb { filter: drop-shadow(0 1px 4px rgba(76,195,138,.18)); }
+  .q { background: rgba(76,195,138,.12); color: #f4f1ea; box-shadow: inset 0 0 0 .5px rgba(168,195,160,.26); }
+  .ok .keys button.go, .keys button.go { color: #10231a; }
 </style></head>
 <body>
 <div id="card">
@@ -486,16 +492,39 @@
   reduced.addEventListener('change',()=>{if(reduced.matches)document.querySelectorAll('.step').forEach(e=>e.getAnimations().forEach(a=>a.cancel()));});
   let visible = true;
   let preset = E.r('breathing', S), state = 'breathing', boost = 1, t = 0, prev = performance.now();
-  const setState = s => { if (s !== state) { state = s; preset = E.r(s, S); } };
-  (function frame(now) {
-    if (visible) {
-      t += Math.min(0.05, (now - prev) / 1000) * preset.speed * boost * (reduced.matches ? 0 : 1);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, S, S);
-      E.p(ctx, E.M[preset.mode](S, t, preset.opts), true, null);
-    }
+  // One frame loop for the spatial orb. Leave the last painted frame in
+  // place at rest instead of continuously compositing a transparent panel.
+  let orbFrame = 0, orbTimer = 0, breatheUntil = 0;
+  function pauseOrb() {
+    cancelAnimationFrame(orbFrame);
+    clearTimeout(orbTimer);
+    orbFrame = orbTimer = 0;
+  }
+  function drawOrb(now) {
+    orbFrame = 0;
+    if (!visible || document.hidden) return;
+    t += Math.min(0.08, (now - prev) / 1000) * preset.speed * boost * (reduced.matches ? 0 : 1);
     prev = now;
-    setTimeout(() => requestAnimationFrame(frame), visible && !reduced.matches ? 0 : 250);
-  })(prev);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, S, S);
+    E.p(ctx, E.M[preset.mode](S, t, preset.opts), true, null);
+    if (reduced.matches || (state === 'breathing' && now >= breatheUntil)) return;
+    orbTimer = setTimeout(() => {
+      orbTimer = 0;
+      orbFrame = requestAnimationFrame(drawOrb);
+    }, state === 'breathing' ? 50 : 22);
+  }
+  function wakeOrb() {
+    breatheUntil = performance.now() + 2200;
+    if (!orbFrame && !orbTimer && visible && !document.hidden) orbFrame = requestAnimationFrame(drawOrb);
+  }
+  const setState = s => {
+    if (s !== state) { state = s; preset = E.r(s, S); wakeOrb(); }
+  };
+  document.addEventListener('visibilitychange', () => document.hidden ? pauseOrb() : wakeOrb());
+  reduced.addEventListener('change', wakeOrb);
+  $('card').addEventListener('pointerenter', wakeOrb);
+  cv.addEventListener('focus', wakeOrb);
+  wakeOrb();
 
   const turn = () => $('thread').lastElementChild;
   const part = c => turn()?.querySelector('.' + c);
@@ -1076,7 +1105,7 @@
     finished() { if (working) { working = false; setState('breathing'); status('Done'); } clockStop(); miniFinish(false); unstream(); if (!(drawingThisTurn && autoMinimize)) unfoldToEnd(); this.upgradeKeepOffer(); },
     dictate(on) { dictateMode(on); },   // the last dictation's wave must not show on the next; its empty turn never reaches the box
     locked(on) { document.body.classList.toggle('locked', !!on); fit(false); },   // a double tap: hands-free until the next press; the pill makes room for the lock
-    visible(on) { visible = on; if (!on) { clockStop(); miniClear(); } fit(false); },
+    visible(on) { visible = on; if (!on) { pauseOrb(); clockStop(); miniClear(); } else wakeOrb(); fit(false); },
     limit(h) {
       const value = h + 'px';
       if ($('card').style.getPropertyValue('--screen-height') === value) return;

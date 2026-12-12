@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import ScreenCaptureKit
 import Vision
@@ -86,5 +87,63 @@ final class ScreenPicker: NSObject, SCContentSharingPickerObserver {
 
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: any Error) {
         Task { @MainActor in finish(.failure(error)) }
+    }
+}
+
+/// Cropping happens on the reviewed frame. No additional display access is needed.
+@MainActor final class RegionPreview: NSView {
+    private let frameImage: CGImage
+    private var start: CGPoint?
+    private var selection: CGRect?
+    override var isFlipped: Bool { true }
+
+    init(_ image: CGImage) {
+        frameImage = image
+        super.init(frame: .zero)
+        setAccessibilityLabel("Screen preview. Drag a region or double click to reset.")
+    }
+    required init?(coder: NSCoder) { fatalError("Programmatic preview") }
+
+    private var imageRect: CGRect {
+        AVMakeRect(aspectRatio: CGSize(width: frameImage.width, height: frameImage.height), insideRect: bounds)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSImage(cgImage: frameImage, size: .zero).draw(in: imageRect, from: .zero, operation: .copy,
+                                                      fraction: 1, respectFlipped: true, hints: nil)
+        guard let selection else { return }
+        let mask = NSBezierPath(rect: imageRect)
+        mask.append(NSBezierPath(rect: selection))
+        mask.windingRule = .evenOdd
+        NSColor.black.withAlphaComponent(0.55).setFill()
+        mask.fill()
+        NSColor.controlAccentColor.setStroke()
+        NSBezierPath(rect: selection).stroke()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        start = imageRect.contains(point) && event.clickCount == 1 ? point : nil
+        selection = nil
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        selection = CGRect(x: start.x, y: start.y, width: point.x - start.x, height: point.y - start.y)
+            .standardized.intersection(imageRect)
+        needsDisplay = true
+    }
+
+    func selectedFrame() throws -> ScreenSnapshot {
+        guard let selection else { return ScreenSnapshot(image: frameImage) }
+        let scale = CGFloat(frameImage.width) / imageRect.width
+        let pixels = selection.offsetBy(dx: -imageRect.minX, dy: -imageRect.minY)
+            .applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        guard selection.width >= 3, selection.height >= 3, let image = frameImage.cropping(to: pixels) else {
+            throw Failure("Select a larger region.")
+        }
+        return ScreenSnapshot(image: image)
     }
 }

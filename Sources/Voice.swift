@@ -8,10 +8,10 @@ enum WakePhrase {
         let separator = #"[\s,.!?–—-]+"#
         let greeting = "hey" + separator
         let primary = name.caseInsensitiveCompare(defaultName) == .orderedSame
-            ? #"zuno|zoo[ -]?(?:no|know)|zun0"# : NSRegularExpression.escapedPattern(for: name)
+            ? #"zuno|zoono|zunoh|zoo[ -]?(?:no|know)|zun0"# : NSRegularExpression.escapedPattern(for: name)
         // Older names keep their explicit greeting. A bare “ion” is an ordinary word.
         let legacy = name.caseInsensitiveCompare(defaultName) == .orderedSame
-            ? "|" + greeting + #"(?:suno|aion|ay[ -]on|ai[ -]on|ion|i[ -]on|i[. ]+o[. ]+n)"# : ""
+            ? "|" + greeting + #"(?:suno|juno|aion|ay[ -]on|ai[ -]on|ion|i[ -]on|i[. ]+o[. ]+n)"# : ""
         return try! NSRegularExpression(pattern: #"(?i)^\s*((?:"# + greeting + ")?(?:" + primary + ")" + legacy + #")(?![\p{L}\p{N}_])[\s,.!?:–—-]*"#)
     }
 
@@ -223,13 +223,20 @@ final class Voice {
     func start(wake: Bool = false) async throws {
         cancel()
         monitoring = wake
-        guard await AVCaptureDevice.requestAccess(for: .audio) else {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            _ = await AVCaptureDevice.requestAccess(for: .audio)
+        }
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw Failure("Allow microphone access for Zuno in System Settings → Privacy & Security.")
         }
         try Task.checkCancellation()
         let locale = Locale(identifier: UserDefaults.standard.string(forKey: "locale") ?? "en-US")
         let capture: MicrophoneCapture
-        if wake, await Self.speechAllowed(),
+        // Continuous recognition keeps the wake phrase and command in a
+        // single transcript. Whisper still needs a separate keyword listener.
+        let dedicated = UserDefaults.standard.string(forKey: "wakeEngine") == "keyword" ||
+                        UserDefaults.standard.string(forKey: "speechModel") == "whisper"
+        if wake, dedicated, await Self.speechAllowed(),
            let detector = CloverWake(locale: locale, name: UserDefaults.standard.string(forKey: "wakeName") ?? WakePhrase.defaultName) {
             try Task.checkCancellation()
             keyword = detector
@@ -259,7 +266,10 @@ final class Voice {
             try Task.checkCancellation()
             let input = try await prepare(locale: locale, wake: wake)
             capture = MicrophoneCapture { input.append($0, transferringOwnership: true) }
-            if wake { onDiagnostic("SpeechAnalyzer fallback · check Speech Recognition in Account & Access") }
+            if wake {
+                onDiagnostic(dedicated ? "Using continuous Apple Speech · dedicated listener unavailable"
+                                       : "Continuous Apple Speech · on device")
+            }
         }
         try Task.checkCancellation()
         let preferred = UserDefaults.standard.string(forKey: "microphone") ?? "automatic"

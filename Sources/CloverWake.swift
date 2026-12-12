@@ -15,7 +15,9 @@ final class WakeAudio: @unchecked Sendable {
             let start = time
             time += Double(buffer.frameLength) / buffer.format.sampleRate
             ring.append((start, time, buffer))
-            ring.removeAll { $0.end < time - 8 }
+            if let oldest = ring.first, oldest.end < time - 8.25 {
+                ring.removeFirst(ring.prefix { $0.end < time - 8 }.count)
+            }
             request?.append(buffer)
             return true
         }
@@ -25,6 +27,12 @@ final class WakeAudio: @unchecked Sendable {
         lock.withLock {
             request?.endAudio()
             request = next
+            // Replay a short overlap so a name straddling a renewal isn't lost.
+            // The new recognizer's timestamps start at the first replayed frame.
+            if let next, let first = ring.firstIndex(where: { $0.end > time - 1.25 }) {
+                for entry in ring[first...] { next.append(entry.buffer) }
+                return ring[first].start
+            }
             return time
         }
     }

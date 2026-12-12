@@ -43,5 +43,10 @@ if ! mv "$stage/Zuno.app" "$destination"; then
     if [[ -d "$stage/Previous.app" ]]; then mv "$stage/Previous.app" "$destination"; fi
     exit 1
 fi
-rm -rf "$stage"
+if [[ -d "$stage/Previous.app" ]]; then
+    mv "$stage/Previous.app" "$stage/Zuno.app"
+    /usr/bin/swift -e 'import Foundation
+        try FileManager.default.trashItem(at: URL(fileURLWithPath: CommandLine.arguments[1]), resultingItemURL: nil)' "$stage/Zuno.app"
+fi
+rmdir "$stage"
 echo "Installed $destination"

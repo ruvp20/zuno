@@ -51,7 +51,8 @@ enum Provider: String, CaseIterable {
             guard !model.trimmingCharacters(in: .whitespaces).isEmpty else {
                 throw Failure("Enter an installed Ollama model in Settings.")
             }
-            return try await LocalChat().answer(model: model, instructions: instructions, prompt: prompt)
+            let profile = ProviderProfile(service: .ollama, base: Service.ollama.base, model: model, version: "")
+            return try await LocalChat().answer(profile: profile, instructions: instructions, prompt: prompt)
         case .compatible:
             return try await compatibleAnswer(prompt, instructions: instructions)
         }
@@ -59,13 +60,12 @@ enum Provider: String, CaseIterable {
 
     func compatibleAnswer(_ prompt: String, instructions: String, jpeg: Data? = nil) async throws -> String {
         guard IntelligenceMode.current.permits(.compatible) else { throw Failure("External AI is disabled in Offline only mode.") }
-        let defaults = UserDefaults.standard
-        guard let endpoint = APIConfiguration.endpoint(defaults.string(forKey: "apiBase") ?? ""),
-              let model = defaults.string(forKey: "apiModel"), !model.isEmpty else {
+        let profile = ProviderProfile.current
+        guard let endpoint = profile.endpoint, !profile.model.isEmpty else {
             throw Failure("Set the API base URL and model ID in Intelligence settings.")
         }
-        return try await LocalChat().answer(model: model, instructions: instructions, prompt: prompt,
-                                            endpoint: endpoint, key: APIConfiguration.key(for: endpoint), jpeg: jpeg)
+        return try await LocalChat().answer(profile: profile, instructions: instructions, prompt: prompt,
+                                            key: APIConfiguration.key(for: endpoint), jpeg: jpeg)
     }
 }
 
@@ -157,19 +157,42 @@ final class LocalChat: NSObject, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 
-    func answer(model: String, instructions: String, prompt: String,
-                endpoint: URL = URL(string: "http://127.0.0.1:11434/v1/chat/completions")!, key: String? = nil, jpeg: Data? = nil) async throws -> String {
+    func models(profile: ProviderProfile, key: String?) async throws -> [String] {
+        guard IntelligenceMode.current.permits(.compatible), let url = profile.modelsURL else {
+            throw Failure("Check your intelligence mode and endpoint.")
+        }
+        let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        profile.authorize(&request, key: key)
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try JSONSerialization.jsonObject(with: data) as? [String:Any],
+              let rows = body["data"] as? [[String:Any]] else {
+            throw Failure("Model discovery failed. Check your key or enter a model ID manually.")
+        }
+        return rows.compactMap { $0["id"] as? String }.filter { !$0.isEmpty && $0.count <= 256 }.sorted()
+    }
+
+    func answer(profile: ProviderProfile, instructions: String, prompt: String,
+                key: String? = nil, jpeg: Data? = nil) async throws -> String {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForResource = 60
+        config.timeoutIntervalForResource = 45
         config.connectionProxyDictionary = [:]
         let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let key { request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
-        request.httpBody = try Self.body(model: model, instructions: instructions, prompt: prompt, jpeg: jpeg)
-        let (data, response) = try await session.data(for: request)
+        let request = try profile.request(instructions: instructions, prompt: prompt, jpeg: jpeg, key: key)
+        try Task.checkCancellation()
+        let start = Date()
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            await UsageLog.append(UsageEntry(profile: profile, data: nil, elapsed: Int(-start.timeIntervalSinceNow * 1000)))
+            throw error
+        }
+        await UsageLog.append(UsageEntry(profile: profile, data: data, elapsed: Int(-start.timeIntervalSinceNow * 1000)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw Failure("The provider rejected the request (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)). Check the endpoint, key, and model in Intelligence settings.")
         }
@@ -192,11 +215,34 @@ final class LocalChat: NSObject, URLSessionTaskDelegate {
 
     static func decode(_ data: Data) throws -> String {
         let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard body?["stop_reason"] as? String != "max_tokens" else { throw Failure("The provider response was incomplete.") }
+        if let blocks = body?["content"] as? [[String: Any]] {
+            let text = blocks.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            guard !text.isEmpty else { throw Failure("The model returned no text.") }
+            return text
+        }
         let choices = body?["choices"] as? [[String: Any]]
+        if choices?.first?["finish_reason"] as? String == "length" { throw Failure("The provider response was incomplete.") }
         let message = choices?.first?["message"] as? [String: Any]
         guard let text = message?["content"] as? String, !text.isEmpty else {
             throw Failure("The model returned no text.")
         }
         return text
+    }
+}
+
+extension AIWindowProposal {
+    static func plan(_ response: String) throws -> [Self] {
+        guard response.utf8.count <= 16384 else { throw CommandError.unsupported }
+        if let single = try? decode(response) { return [single] }
+        guard let rows = try? JSONSerialization.jsonObject(with: Data(response.utf8)) as? [[String:String]],
+              (1...8).contains(rows.count) else { throw Failure("Expected one to eight app actions.") }
+        let proposals = try rows.map { row in
+            try decode(String(decoding: JSONSerialization.data(withJSONObject: row), as: UTF8.self))
+        }
+        guard rows.count == 1 || !proposals.contains(where: { $0.action == "none" }) else {
+            throw Failure("The model mixed an answer with actions. Please clarify the request.")
+        }
+        return proposals
     }
 }

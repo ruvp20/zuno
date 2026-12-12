@@ -56,3 +56,12 @@ license and third-party notices are preserved byte-for-byte. The build-time
 patches live in `scripts/stage-clover.py`. They cover the Zuno identity and
 wake-name variants, app name aliases, isolated config and notification names,
 and explicit login and release controls.
+
+## Zuno 2.0
+
+The release uses the Swift sources, Atticus spatial orb and restricted bridge,
+with colors adapted from Clover's ui/ui.html and ui/settings.html. ProviderProfile
+and Intelligence adapt Clover's chat and messages formats, provider presets and
+usage parsing from clover_engine.py at the pinned 6a61800 revision. The app does
+not launch the upstream tool runner. Signatures, command plans, request review,
+context and the usage log belong to Zuno. Both projects' notices ship in the app.
