@@ -6,7 +6,7 @@ enum WakePhrase {
 
     // Partial-only hints for the listening cue. These never authorize a turn.
     static func earlyHint(_ words: String) -> Bool {
-        words.range(of: #"(?i)^\s*(?:hey[ ,.!-]+(?:zu|zo|zoo|zun|zoo n)|(?:zo|zu|zoo)[ ,.!-]+(?:open|launch|play|what|go to|tell me))\b"#, options:.regularExpression) != nil
+        words.range(of: #"(?i)^\s*(?:hey[ ,.!-]+(?:zu|zo|zoo|zun|zoo n)|(?:zo|zu|zoo)[ ,.!-]+(?:open|launch|play|what|go to|tell me|pause|skip|resume|next))\b"#, options:.regularExpression) != nil
     }
 
     static func matcher(for name: String) -> NSRegularExpression {
@@ -46,6 +46,9 @@ enum WakePhrase {
 struct WakeListener {
     let matcher: NSRegularExpression
     private let greeting = try! NSRegularExpression(pattern: #"(?i)(?<![\p{L}\p{N}_])hey[\s,.!?–—-]+"#)
+    // Continuous background lyrics may leave no silence before the name.
+    // Accept an embedded bare call only with an explicit transport verb.
+    private let mediaCall = try! NSRegularExpression(pattern: #"(?i)\b(?:zuno|zoono|zoo[ -]?no)[ ,.?!–—-]+(?=(?:pause|resume|unpause|skip|next|stop the music)\b)"#)
     private(set) var heard = false
     private var nameEnd: CMTime?
 
@@ -77,6 +80,10 @@ struct WakeListener {
         let words = String(text.characters)
         if let last = greeting.matches(in: words, range: NSRange(words.startIndex..., in: words)).last,
            let range = Range(last.range, in: words), range.lowerBound != words.startIndex {
+            starts.insert(text.characters.index(text.startIndex, offsetBy: words[..<range.lowerBound].count), at: 0)
+        }
+        if let call = mediaCall.matches(in: words, range: NSRange(words.startIndex..., in: words)).last,
+           let range = Range(call.range, in: words) {
             starts.insert(text.characters.index(text.startIndex, offsetBy: words[..<range.lowerBound].count), at: 0)
         }
         var previousEnd: CMTime?
@@ -389,10 +396,11 @@ final class Voice {
 
     static func pauseDelay(_ text: String, final: Bool) -> Duration {
         let request = normalizedCommand(text).lowercased()
+        if request != "play", SpotifyAction.transport(request) != nil { return .milliseconds(450) }
         if request.range(of: #"\b(?:and|then|and then|go|go to|navigate|navigate to|play|play by|open|uh+|um+)[, ]*$"#, options: .regularExpression) != nil {
             return .milliseconds(3200)
         }
-        if request.range(of: #"\b(?:chrome|spotify|spotify\.com)[, ]*$"#, options: .regularExpression) != nil {
+        if request.range(of: #"\b(?:chrome|spotify|spotify\.com|youtube|youtube\.com)[, ]*$"#, options: .regularExpression) != nil {
             return .milliseconds(1950)
         }
         if request.range(of: #"(?i)^(?:what time is it|what day is it|time|date|what.s the time)$"#, options: .regularExpression) != nil {
@@ -409,13 +417,15 @@ final class Voice {
             // Never add another full silence interval after a delayed final.
             // Recheck energy so a pause inside a phrase doesn't cut it off.
             let start = ContinuousClock.now
+            // For stable transport phrases the music itself may never go quiet.
+            let transport = SpotifyAction.transport(normalizedCommand(command)) != nil && budget < .seconds(1)
             while true {
                 let elapsed = start.duration(to:.now)
                 let quiet = Duration.milliseconds(wakeInput?.quietMilliseconds ?? 0)
                 if wakeInput == nil {
                     if elapsed >= budget { break }
                 } else if (elapsed >= .milliseconds(100) && quiet >= budget) ||
-                            elapsed >= max(budget, .milliseconds(1800)) { break }
+                            elapsed >= (transport ? .milliseconds(700) : max(budget, .milliseconds(1800))) { break }
                 do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             }
             guard !Task.isCancelled else { return }

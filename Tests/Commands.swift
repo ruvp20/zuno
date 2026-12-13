@@ -138,6 +138,32 @@ struct CommandTests {
                                     ("https://open.spotify.com.example/artist/a123", "Karan Aujla", false)] {
             precondition(SpotifyTarget.matches(url: URL(string: url)!, label: label, artist: "Karan Aujla") == valid)
         }
+        for (words, expected) in [("Hey Zuno, pause Spotify.", SpotifyAction.pause), ("pause the music", .pause),
+                                  ("resume", .resume), ("continue playback", .resume), ("unpause Spotify", .resume),
+                                  ("stop the music", .pause), ("play the next song", .next), ("skip", .next), ("skip this song", .next), ("next track on Spotify", .next)] {
+            precondition(route(normalizedCommand(words), .offline) == .local)
+            let steps = try Catalog.steps(words, apps: apps, search: .off)
+            guard steps.count == 1, case .spotify(let action, _) = steps[0], action == expected else { fatalError(words) }
+        }
+        for words in ["Open Chrome youtube.com and play Ashke by Karan Aujla.", "open chrome YouTube dot com and play Ashke by Karan Aujla",
+                      "Open Chrome and go to YouTube and play Ashke by Karan Aujla", "open Chrome then play Ashke by Karan Aujla on YouTube"] {
+            let steps = Schedule.executionSteps(try Catalog.steps(words, apps:apps, search:.off))
+            guard steps.count == 2, case .open(let chrome) = steps[0], chrome.target == apps[1],
+                  case .youtube("Ashke by Karan Aujla", let target) = steps[1], target == apps[1] else { fatalError(words) }
+        }
+        precondition(route("stop the music", .offline) == .local)
+        precondition(route("stop", .maximum) == nil)
+        precondition(route("stop opening apps", .maximum) == nil)
+        let noDesktop = Schedule.executionSteps(try Catalog.steps("Open Spotify and play Diljit Dosanjh.", apps:apps, search:.off))
+        guard noDesktop.count == 1, case .spotify(.play("Diljit Dosanjh"), nil) = noDesktop[0] else { fatalError("Spotify web fallback") }
+        let searchBrowser = Schedule.executionSteps(try Catalog.steps("Open search go to youtube.com and play Diljit Dosanjh.", apps:apps, search:.off))
+        guard searchBrowser.count == 2, case .youtube("Diljit Dosanjh", let browser) = searchBrowser[1], browser == apps[0] else { fatalError("Search context lost") }
+        let arbitrary = try Catalog.steps("Open Chrome docs.swift.org/swift-book/", apps:apps, search:.off)
+        guard arbitrary.count == 2, case .page(let page, let chrome) = arbitrary[1],
+              page.absoluteString == "https://docs.swift.org/swift-book/", chrome == apps[1] else { fatalError() }
+        precondition(MediaSite.matches("ASHKE (Official Video) Karan Aujla | Mxrci", query:"Ashke by Karan Aujla"))
+        precondition(!MediaSite.matches("ASHKE Karan Aujla cover", query:"Ashke by Karan Aujla"))
+        precondition(!MediaSite.youtube(URL(string:"https://youtube.com.example.com")!))
         let unrelated = try Catalog.steps("Open Chrome and go to example.com then play Karan Aujla", apps:apps, search:.off)
         precondition(Schedule.executionSteps(unrelated).count == 3)
         let quit = try Catalog.steps("Open Notes, then close it", apps: apps, search: .off)

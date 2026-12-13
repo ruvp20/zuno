@@ -32,6 +32,9 @@ struct SpeechTest {
             }
             return text
         }
+        var lyrics = WakeListener(name:"Zuno")
+        precondition(lyrics.command(in: timed([("Music",0), (" Zuno",22), (" pause Spotify",45)]), alternatives: []) == "pause Spotify")
+        precondition(Voice.pauseDelay("skip this song", final:false) < .seconds(1))
         var joined = WakeListener(name:"Zuno")
         let joinedText = timed([("background",0), (" Hey",30), (" Zuno",55), (" open Notes",80)])
         precondition(joined.command(in: joinedText, alternatives: []) == "open Notes")
@@ -52,7 +55,7 @@ struct SpeechTest {
         var wakes = 0
         let voice = Voice()
         let feed = try await voice.prepare(locale: Locale(identifier: "en-US"), wake: true)
-        let live = ["--clock", "--github","--spotify"].contains(CommandLine.arguments.last ?? "")
+        let live = ["--clock", "--github","--spotify","--pause","--resume","--skip"].contains(CommandLine.arguments.last ?? "")
         // Direct transcription fixtures use the source sample rate. Only
         // capture-speed cases exercise the microphone's 16 kHz front end.
         let stream = live ? voice.bufferedInput(feed) : nil
@@ -83,6 +86,10 @@ struct SpeechTest {
             let apps = ["GitHub Desktop", "Notes", "Google Chrome"].map { URL(fileURLWithPath: "/Fixtures/" + $0 + ".app") }
             guard wakes == 1, WakePhrase.command(text) == nil,
                   let plans = try? Catalog.steps(text, apps: apps, search: .off, spokenNames: SpokenNames.vocabulary()) else { exit(1) }
+            if let expected = ["--pause":SpotifyAction.pause,"--resume":.resume,"--skip":.next][CommandLine.arguments.last ?? ""] {
+                guard plans.count == 1, case .spotify(let action, _) = plans[0], action == expected else { exit(1) }
+                exit(0)
+            }
             if CommandLine.arguments.last == "--spotify" {
                 let steps = Schedule.executionSteps(plans)
                 guard steps.count == 2, case .open(let chrome) = steps[0], chrome.target == apps[2],

@@ -48,3 +48,26 @@ done
 say -v Rishi -o .build/repeated-source.aiff '[[slnc 600]] Hey Zuno. [[slnc 1200]] Zuno, open Chrome, go to Spotify and play Karan Aujla. [[slnc 2400]]'
 afconvert -f WAVE -d LEI16@16000 -c 1 .build/repeated-source.aiff .build/repeated.wav
 .build/speech-test .build/repeated.wav --spotify
+
+# Mix a steady, changing chord under speech so the endpoint never sees silence.
+for command in pause resume skip; do
+    phrase="Hey Zuno, $command Spotify."
+    if [[ "$command" == skip ]]; then phrase='Hey Zuno, skip this song.'; fi
+    say -v Samantha -o .build/control.aiff "[[slnc 600]] $phrase [[slnc 2300]]"
+    afconvert -f WAVE -d LEI16@16000 -c 1 .build/control.aiff .build/control.wav
+    python3 - <<'PY'
+import array, math, wave
+with wave.open('.build/control.wav', 'rb') as source:
+    samples = array.array('h', source.readframes(source.getnframes()))
+    params = source.getparams()
+for i, value in enumerate(samples):
+    t = i / 16000
+    note = (220, 196, 247, 165)[int(t * 2) % 4]
+    chord = sum(math.sin(2 * math.pi * t * note * ratio) for ratio in (1, 1.25, 1.5))
+    samples[i] = max(-32768, min(32767, round(value + 280 * chord)))
+with wave.open('.build/control-mix.wav', 'wb') as output:
+    output.setparams(params)
+    output.writeframes(samples.tobytes())
+PY
+    .build/speech-test .build/control-mix.wav "--$command"
+done

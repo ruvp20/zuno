@@ -9,6 +9,7 @@ enum RequestRouter {
             throw CommandError.unsupported
         }
         if ["hi", "hello", "hey zuno", "help"].contains(input.lowercased()) { return .help }
+        if SpotifyAction.transport(input) != nil { return .local }
         if input.range(of: #"(?i)^(?:don't|do not|never|cancel|stop)\b"#, options: .regularExpression) != nil {
             throw Failure("No action taken.")
         }

@@ -123,7 +123,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         UserDefaults.standard.register(defaults: ["float": true, "locale": "en-US", "wakeName": WakePhrase.defaultName,
             "microphone": "automatic", "talkMode": "hold", "voiceRate": 175, "volume": 0.4, "listeningCue": true, "menuIcon": true, "speechModel": "speech", "wakeEngine": "continuous", "whisperModel": "small",
-            "whisperLanguage": "auto", "uiLanguage": "auto", "saveDictations": true, "learnNames": true])
+            "localPlanner": true, "whisperLanguage": "auto", "uiLanguage": "auto", "saveDictations": true, "learnNames": true])
         Task(priority: .utility) { await catalog.refresh() }
         speaker.delegate = self
         prepareModel()
@@ -873,7 +873,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                     else { try SMAppService.mainApp.unregister() }
                     settingsNotice = SMAppService.mainApp.status == .requiresApproval ? "Approve Zuno in System Settings → Login Items." : "Login item updated."
                 } catch { settingsNotice = error.localizedDescription }
-            } else if ["pointerRing", "typeImmediately", "followPointer", "saveDictations", "learnNames", "warmModel", "wake", "autoMinimize", "fullFold", "float", "speak", "menuIcon", "paused", "aiActions",
+            } else if ["pointerRing", "typeImmediately", "followPointer", "saveDictations", "learnNames", "warmModel", "wake", "autoMinimize", "fullFold", "float", "speak", "menuIcon", "paused", "localPlanner", "aiActions",
                 "listeningCue", "hideWhenSharing"].contains(key), let value = message["value"] as? Bool {
                 defaults.set(value, forKey: key)
                 if key == "warmModel" { prepareModel() }
@@ -999,7 +999,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             }.sorted { $0[1] < $1[1] }
             guard revision == settingsRevision else { return }
             let keys = ["intelligenceMode", "wake", "wakeName", "autoMinimize", "fullFold", "float", "locale", "provider", "model", "editor", "search",
-                        "talkMode", "microphone", "menuIcon", "speak", "volume", "voiceRate", "paused", "apiBase", "apiModel", "aiActions",
+                        "talkMode", "microphone", "menuIcon", "speak", "volume", "voiceRate", "paused", "apiBase", "apiModel", "localPlanner", "aiActions",
                         "listeningCue", "hideWhenSharing", "uiLanguage", "speechModel", "wakeEngine", "whisperModel", "whisperLanguage",
                         "pointerRing", "followPointer", "typeImmediately", "saveDictations", "learnNames", "warmModel"]
             var values: [String: Any] = ["intelligenceMode": IntelligenceMode.current.rawValue, "provider": Provider.apple.rawValue, "search": SearchEngine.off.rawValue]
@@ -1139,24 +1139,72 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             guard !Task.isCancelled else { return }
             var route = "Local commands"
             var completed = [String]()
+            var mediaRequest = false
             do {
                 let answer: String
                 let expanded = try Workflow.expand(utterance, rows: LocalRecords.rows("routines"))
                 let input = IntentClassifier.canonical(expanded)
-                let decision = try RequestRouter.route(input, mode: .current, provider: provider,
-                                                       allowActions: UserDefaults.standard.bool(forKey: "aiActions"))
-                switch decision {
-                case .help:
-                    answer = "Try “open Safari and open Notes”, ask for the time, or ask a question."
-                case .local:
-                    let plans: [Step]
-                    do { plans = Schedule.executionSteps(try await catalog.plan(input, recent: expanded == utterance ? context.recent() : [])) }
-                    catch CommandError.missing(let name) {
+                let defaults = UserDefaults.standard
+                let mode = IntelligenceMode.current
+                // Keep L2 available in offline mode even when a cloud profile is saved.
+                let routingProvider: Provider = mode == .offline && provider != .rules ? .apple : provider
+                var decision = try RequestRouter.route(input, mode: mode, provider: routingProvider,
+                                                       allowActions: defaults.bool(forKey: "aiActions"))
+                var prepared = [Step]()
+                var directFailure: Error?
+                if decision == .local {
+                    do {
+                        let recent = expanded == utterance ? context.recent() : []
+                        prepared = Schedule.executionSteps(try await catalog.plan(input, recent: recent))
+                    } catch CommandError.missing(let name) {
                         if spoken, let target = try? appName(in: input), target == name, SpokenNames.valid(name) {
                             failedSpokenLaunch = (name, .now)
                         }
-                        throw CommandError.missing(name)
+                        directFailure = CommandError.missing(name)
+                    } catch CommandError.unsupported {
+                        directFailure = CommandError.unsupported
                     }
+                }
+                try Task.checkCancellation()
+                // Never retry an execution failure, an ambiguous match or a saved routine via AI.
+                if prepared.isEmpty, decision != .help, expanded == utterance,
+                   provider != .rules, defaults.bool(forKey: "localPlanner"),
+                   LocalPlanner.eligible(utterance), SystemLanguageModel.default.isAvailable {
+                    render("running", "Understanding on this Mac…", text)
+                    let items = try? await LocalPlanner.suggest(utterance)
+                    try Task.checkCancellation()
+                    if let items, !items.isEmpty,
+                       let proposal = try? await LocalPlanner.validate(items, request: utterance, catalog: catalog) {
+                        try Task.checkCancellation()
+                        let alert = NSAlert()
+                        alert.messageText = "Run this on-device plan?"
+                        alert.informativeText = proposal.labels.joined(separator: "\n")
+                        alert.addButton(withTitle: "Cancel")
+                        alert.addButton(withTitle: "Run")
+                        show()
+                        guard alert.runModal() == .alertSecondButtonReturn else { throw Failure("Canceled before taking action.") }
+                        try Task.checkCancellation()
+                        guard defaults.bool(forKey: "localPlanner"), Provider.selected == provider,
+                              IntelligenceMode.current == mode else { throw Failure("Settings changed. Try again.") }
+                        prepared = proposal.steps
+                        decision = .local
+                        route = "On-device plan"
+                        failedSpokenLaunch = nil
+                    }
+                }
+                if prepared.isEmpty, let directFailure {
+                    // An unrecognized local target is never silently forwarded.
+                    if mode == .maximum, provider == .compatible, defaults.bool(forKey: "aiActions"),
+                       expanded == utterance, LocalPlanner.eligible(input) {
+                        decision = .proposal
+                    } else { throw directFailure }
+                }
+                switch decision {
+                case .help:
+                    answer = "Try “pause Spotify”, “open Chrome youtube.com and play Ashke by Karan Aujla”, or ask a question."
+                case .local:
+                    let plans = prepared
+                    guard !plans.isEmpty else { throw CommandError.unsupported }
                     if plans.contains(where: {
                         switch $0 { case .place, .minimize: return true; default: return false }
                     }), !AXIsProcessTrusted() {
@@ -1181,12 +1229,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                         voiceLog.notice("Local voice plan validated: \(plans.count) steps")
                         if plans.count == 1, case .clock = plans[0] { voiceLog.notice("Local clock action validated") }
                     }
-                    for batch in Schedule.batches(plans, request: input) {
+                    let batches = route == "On-device plan" ? plans.indices.map { [$0] } : Schedule.batches(plans, request: input)
+                    for batch in batches {
                         try Task.checkCancellation()
                         let index = batch[0]
                         var stage = "Step \(index + 1) of \(plans.count)"
                         switch plans[index] {
                         case .open(let app): stage = "Opening " + app.target.deletingPathExtension().lastPathComponent + "…"
+                        case .youtube(let query, _): stage = "Searching YouTube for " + query + "…"
                         case .spotify(.play(let artist), _): stage = "Finding " + artist + " on Spotify…"
                         default: break
                         }
@@ -1216,7 +1266,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                         let step = plans[index]
                         let receipt: String
                         switch step {
-                        case .spotify(let action, let browser): receipt = try await spotify.run(action, browser: browser)
+                        case .youtube(let query, let browser): mediaRequest = true; receipt = try await spotify.youtube(query, browser: browser)
+                        case .spotify(let action, let browser): mediaRequest = true; receipt = try await spotify.run(action, browser: browser)
                         case .page(let url, let browser): receipt = try await spotify.open(url, browser: browser)
                         case .files:
                             guard let plan = filePlans[index] else { throw CommandError.unsupported }
@@ -1227,13 +1278,17 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                         completed.append(receipt)
                     }
                     answer = completed.joined(separator: "\n")
-                    if UserDefaults.standard.bool(forKey: "learnNames"), !spoken, let previousFailure, Date.now.timeIntervalSince(previousFailure.time) < 120,
+                    if route == "Local commands", UserDefaults.standard.bool(forKey: "learnNames"), !spoken, let previousFailure, Date.now.timeIntervalSince(previousFailure.time) < 120,
                        plans.count == 1, case .open(let plan) = plans[0], let correction = try? appName(in: input),
                        SpokenNames.resembles(previousFailure.name, correction) {
                         SpokenNames.save(previousFailure.name, target: plan.target.deletingPathExtension().lastPathComponent)
                     }
                 case .answer, .proposal:
-                    if provider == .compatible {
+                    try Task.checkCancellation()
+                    guard mode == IntelligenceMode.current, provider == Provider.selected else {
+                        throw Failure("Settings changed. Try again.")
+                    }
+                    if routingProvider == .compatible {
                         let reviewed = ProviderProfile.current
                         let alert = NSAlert()
                         alert.messageText = "Send this request to your AI provider?"
@@ -1246,18 +1301,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                             throw Failure("The provider changed. Review your request again.")
                         }
                     }
-                    route = provider.rawValue
+                    route = routingProvider.rawValue
                     render("running", "Asking \(route)…", text)
                     if decision == .proposal {
                         answer = try await answerOrProposeAction(input, provider: provider)
                     } else {
-                        answer = try await provider.answer(input)
+                        answer = try await routingProvider.answer(input)
                     }
                 }
                 try Task.checkCancellation()
                 remember(text, answer)
                 if spoken { voiceLog.notice("Voice request completed via \(route, privacy: .public)") }
-                if UserDefaults.standard.bool(forKey: "speak") { speak(answer) }
+                if !mediaRequest && UserDefaults.standard.bool(forKey: "speak") { speak(answer) }
                 render("idle", route, text, answer)
             } catch {
                 guard !Task.isCancelled else { return }

@@ -31,7 +31,20 @@ enum FileAction {
     case undo
 }
 
-enum SpotifyAction {
+enum SpotifyAction: Equatable {
+    static func transport(_ words: String) -> SpotifyAction? {
+        let text = words.lowercased().trimmingCharacters(in: .whitespaces)
+        if text.wholeMatch(of: /stop (?:the |this |current )?(?:music|song|track|playback|spotify)(?: on spotify)?/) != nil { return .pause }
+        if text.wholeMatch(of: /play (?:the )?next (?:song|track)(?: on spotify)?/) != nil { return .next }
+        if text == "play some music" { return .resume }
+        guard let match = text.wholeMatch(of: /(?:spotify[, ]+)?(pause|resume|unpause|play|skip|next|continue)(?: (?:to )?(?:the |this |current )?(?:next )?(?:song|track|music|playback|it|that|one))?(?: (?:on |in )?spotify)?(?: please)?/) else { return nil }
+        switch match.1 {
+        case "pause": return .pause
+        case "skip", "next": return .next
+        default: return .resume
+        }
+    }
+
     case play(String)
     case resume, pause, next
 }
@@ -42,6 +55,7 @@ enum Step {
     case quit(AppOpenPlan)
     case quitBrowsers(except: AppOpenPlan)
     case spotify(SpotifyAction, browser: URL?)
+    case youtube(String, browser: URL?)
     case files(FileAction)
     case clock(date: Bool)
     case place(AppOpenPlan, left: Bool)
@@ -55,7 +69,7 @@ actor Catalog {
     }
 
     static func isCommand(_ input: String) -> Bool {
-        (try? appName(in: input)) != nil ||
+        SpotifyAction.transport(input) != nil || (try? appName(in: input)) != nil ||
         input.range(of: #"(?i)^(?:search for|go to|got to|navigate to|visit|quit|close|exit|minimi[sz]e|restore|play|pause|resume|next song|next track|skip song|put|snap|move|create|find|trash|delete|get rid of|undo|time|date|what time|what day|what's the (?:time|date)|tell me the (?:time|date))\b"#, options: .regularExpression) != nil
     }
     private var apps = [URL]()
@@ -82,12 +96,17 @@ actor Catalog {
     }
 
     static func steps(_ request: String, apps: [URL], search: SearchEngine, recent: [AppOpenPlan] = [], spokenNames: [String: String] = SpokenNames.vocabulary()) throws -> [Step] {
+        guard request.count <= 4000, !request.contains(where: { $0.isNewline }) else { throw CommandError.unsupported }
         let input = normalizedCommand(request)
+            .replacingOccurrences(of: #"(?i)^(?:open|launch|start) spotify(?:[, ]+(?:and |then )?)(?=play )"#, with: "go to Spotify and ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\byou tube\b"#, with:"YouTube", options:.regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(open|launch|start|bring up) ((?:google )?chrome|safari|firefox|arc|brave browser|microsoft edge|search)[, ]+(?=(?:https?://)?(?:[a-z0-9-]+(?:\.| dot )[a-z0-9-]+|youtube\b|spotify\b|gmail\b))"#, with:"$1 $2 and go to ", options:.regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(youtube(?:\.com)?|spotify(?:\.com)?) +(?=play )"#, with:"$1 and ", options:.regularExpression)
             .replacingOccurrences(of: #"(?i)(?<=\w)[.!?]\s+(?=(?:and |then )?(?:open |go to |play |launch |pause |resume |close |quit ))"#, with: " ", options: .regularExpression)
             .replacingOccurrences(of: #"(?i)\b(?:uh+|um+|erm+)\b,?\s+(?=(?:and |then )?(?:go to |play |open |launch ))"#, with: " ", options: .regularExpression)
             .replacingOccurrences(of: #"(?i)\b(?:go to|goto|got to) spotify(?:\.com)?\s*/\s*(?:play )?([\p{L}\p{N}][\p{L}\p{N} ’'-]*)$"#, with: "go to Spotify and play $1", options: .regularExpression)
             .replacingOccurrences(of: #"(?i)\s+(?:and |then )?(?:uh+|um+|erm+)[, ]+(?=go to |play |open )"#, with: " and ", options: .regularExpression)
-            .replacingOccurrences(of: #"(?i)\b(Chrome|Spotify(?:\.com)?)\s+(?=go to |play |goto )"#, with: "$1 and ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(Chrome|Search|Safari|Firefox|Arc|Brave Browser|Microsoft Edge|Spotify(?:\.com)?)\s+(?=go to |play |goto |visit |navigate to )"#, with: "$1 and ", options: .regularExpression)
             .replacingOccurrences(of: #"(?i)\bgoto (?=spotify\b)"#, with: "go to ", options: .regularExpression)
         guard !input.isEmpty, input.count <= 4000, !input.contains("\n") else { throw CommandError.unsupported }
         var result = [Step]()
@@ -125,7 +144,8 @@ actor Catalog {
         }
         func appendApp(_ title: String) throws {
             let name = title.trimmingCharacters(in: .whitespaces)
-            if let browser, let site = sites[name.lowercased()], let url = URL(string: site) {
+            if let site = sites[name.lowercased()], let url = URL(string: site),
+               browser != nil || !apps.contains(where: { $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(name) == .orderedSame }) {
                 result.append(.page(url, browser: browser))
                 return
             }
@@ -169,13 +189,17 @@ actor Catalog {
                     result.append(.quit(plan))
                     opened.remove(plan.target)
                 }
-            } else if ["play some music", "resume music", "resume spotify", "resume playback", "resume it"].contains(lower) {
-                result.append(.spotify(.resume, browser: browser))
-            } else if ["pause", "pause it", "pause that", "pause spotify", "pause music"].contains(lower) {
-                result.append(.spotify(.pause, browser: browser))
-            } else if ["next song", "next track", "skip song"].contains(lower) {
-                result.append(.spotify(.next, browser: browser))
+            } else if let transport = SpotifyAction.transport(lower) {
+                result.append(.spotify(transport, browser: nil))
             } else if lower.hasPrefix("play ") {
+                var youtube = lower.hasSuffix(" on youtube")
+                if case .page(let url, _) = result.last, MediaSite.youtube(url) { youtube = true }
+                if youtube && !lower.hasSuffix(" on spotify") {
+                    let query = String(text.dropFirst(5)).replacingOccurrences(of: #"(?i) on youtube$"#, with:"", options:.regularExpression)
+                    guard !query.isEmpty, query.count <= 180 else { throw Failure("Say a video or song name.") }
+                    result.append(.youtube(query, browser: browser))
+                    return
+                }
                 let names = text.dropFirst(5).replacingOccurrences(of: #"(?i) (?:music|on spotify)(?: on spotify)?$"#, with: "", options: .regularExpression)
                 guard !names.isEmpty && names.count <= 120 else { throw Failure("Say an artist or track name.") }
                 let artist = names.replacingOccurrences(of: #"(?i)^karan\s*a?ujla$"#, with:"Karan Aujla", options:.regularExpression)
@@ -231,7 +255,7 @@ actor Catalog {
                 }
             }
         }
-        let verbs = #"(?:fire up|spin up|boot up|load up|pop open|switch to|jump to|hop to|take me to|bring back|tuck away|stash away|shut down|reopen|open|start|launch|bring up|pull up|search for|go to|got to|navigate to|visit|quit|close|exit|minimi[sz]e|restore|play|pause|resume|next|put|snap|move|create|find|trash|delete|get rid of|undo|tell me the|what time|what day|what's the)(?:\s+|$)"#
+        let verbs = #"(?:fire up|spin up|boot up|load up|pop open|switch to|jump to|hop to|take me to|bring back|tuck away|stash away|shut down|reopen|open|start|launch|bring up|pull up|search for|go to|got to|navigate to|visit|quit|close|exit|minimi[sz]e|restore|play|pause|resume|unpause|skip|next|put|snap|move|create|find|trash|delete|get rid of|undo|tell me the|what time|what day|what's the)(?:\s+|$)"#
         let separator = #"(?i)(?:,?\s+and(?: then)?\s+|,\s*(?:then\s+)?|\s+then\s+|\s+before\s+)(?="# + verbs + ")"
         let clauses = input.replacingOccurrences(of: separator, with: "\n", options: .regularExpression).components(separatedBy: "\n")
         guard clauses.count <= 20 else { throw Failure("Use up to 20 actions in one request.") }

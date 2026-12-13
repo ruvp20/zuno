@@ -8,7 +8,8 @@ function run(args) {
         const candidate = w.tabs().find(t => String(t.url() || '').indexOf(spotify) === 0);
         if (candidate) { window = w; tab = candidate; break; }
     }
-    if (operation === 'open' || operation === 'navigate') {
+    if (operation === 'select' && !tab) return 'no-tab';
+    if (operation === 'open' || operation === 'navigate' || operation === 'select') {
         if (!tab) {
             window = chrome.windows()[0];
             if (!window) { chrome.windows.push(chrome.Window()); window = chrome.windows()[0]; }

@@ -41,7 +41,7 @@
         pane('box','Box &amp; Display','Your answer box. Your screen.',group('Answer box',check('float','Keep the orb above other windows') +
             check('followPointer','Follow my pointer','Open on the display containing the pointer.') + check('autoMinimize','Automatically minimize the box') +
             check('fullFold','More info when minimized')) + group('Screen',row('Share a window or display',button('zunoPickScreen','Choose screen…'),'Drag over the preview to share just a region.') + check('hideWhenSharing','Hide from screen sharing','Applies in compatible capture apps.'))),
-        pane('brain','Intelligence','Choose how Zuno answers. App commands run locally.', group('Answer provider',select('intelligenceMode','Routing mode') + select('provider','AI provider') +
+        pane('brain','Intelligence','Commands run first. Choose how Zuno handles unfamiliar requests.', group('On this Mac',check('localPlanner','On-device planner','Use Apple Intelligence to interpret unfamiliar wording. Review each plan before it runs. Commands only disables AI.')) + group('Answer provider',select('intelligenceMode','Routing mode') + select('provider','AI provider') +
             '<div id="ollamaPanel">' + row('Local Ollama model',field('model','Local Ollama model','Model ID',true)) + '</div><div id="apiPanel">' +
             select('service','Service') + '<div id="azureOptions">' + row('API version', field('azureVersion','Azure version','v1',true)) + '</div>' +
             row('API base URL',field('apiBase','API base URL','https://provider.example/v1',true)) + row('Model or deployment',field('apiModel','API model','Model ID',true)) +

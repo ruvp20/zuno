@@ -96,6 +96,31 @@ enum Workflow {
     }
 }
 
+enum MediaSite {
+    static func youtube(_ url: URL) -> Bool {
+        ["youtube.com","www.youtube.com","m.youtube.com"].contains(url.host?.lowercased() ?? "") &&
+        ["https","http"].contains(url.scheme) && url.port == nil && url.user == nil && url.password == nil
+    }
+
+    static func search(_ query: String) throws -> URL {
+        var parts = URLComponents(string: "https://www.youtube.com/results")!
+        parts.queryItems = [URLQueryItem(name: "search_query", value: query)]
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of:"+", with:"%2B")
+        guard let url = parts.url else { throw CommandError.unsupported }
+        return url
+    }
+
+    static func matches(_ title: String, query: String) -> Bool {
+        func tokens(_ text: String) -> Set<String> {
+            Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        }
+        let requested = tokens(query).subtracting(["by","the","official","video"])
+        let actual = tokens(title)
+        return !requested.isEmpty && requested.isSubset(of: actual) &&
+            actual.intersection(["cover","remix","reaction","karaoke","slowed","live","shorts"]).isSubset(of: requested)
+    }
+}
+
 /// Explicit ordering, mutations and browser actions are barriers. Only distinct
 /// adjacent launches may overlap, in pairs to avoid flooding Launch Services.
 enum Schedule {
@@ -104,6 +129,11 @@ enum Schedule {
     static func executionSteps(_ steps: [Step]) -> [Step] {
         var result = [Step]()
         for step in steps {
+            if case .youtube(_, let browser) = step,
+               case .page(let url, let target) = result.last, target == browser,
+               MediaSite.youtube(url), url.path.isEmpty || url.path == "/", url.query == nil, url.fragment == nil {
+                result.removeLast()
+            }
             if case .spotify(.play, let browser) = step,
                case .page(let url, let target) = result.last, target == browser,
                ["spotify.com","www.spotify.com","open.spotify.com"].contains(url.host?.lowercased() ?? ""),

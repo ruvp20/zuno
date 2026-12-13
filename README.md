@@ -2,7 +2,7 @@
 
 ![Zuno particle-ring logo](Resources/Zuno.png)
 
-Zuno 2.1 is a native Swift assistant for macOS. It uses Zuno’s own command
+Zuno 2.2 is a native Swift assistant for macOS. It uses Zuno’s own command
 planner, a movable Atticus spatial orb, and the Clover palette, audio cue,
 local wake strategy and provider formats.
 The signed app uses the existing Zuno bundle identity. The pinned Clover
@@ -43,18 +43,24 @@ verified installation to Trash after a successful replacement. Launch is separat
 Use Control–Option–Space or the orb. Enable the wake word in Voice & Sound.
 Typed and spoken submissions go through Sources/RequestRouter.swift.
 
-1. Local commands use Catalog to resolve installed apps and build a complete
-   list of typed steps. Missing or ambiguous targets stop planning. Finder
-   previews precede execution. Online services such as Spotify still need connectivity.
-2. Assisted actions require Maximum capability, Provider API and Suggest app
-   actions. For eligible requests outside the local grammar, Zuno can review
-   up to eight open, minimize or restore proposals. Each app must resolve
-   locally. The complete plan needs explicit approval. A failed local command
-   stays local and a model cannot return a shell command for execution.
-3. Questions use the selected answer provider. Offline only permits Apple’s
-   on-device model. Offline first defaults to local commands followed by
-   answers. Commands only turns off AI. Compatible API requests require review.
-   Set the endpoint, model and Keychain key in Intelligence.
+1. **System commands.** Zuno builds a typed plan on the Mac. Installed apps,
+   explicit HTTP and HTTPS addresses, clock, window, file and supported media
+   actions use this path. Finder changes still require a preview. Website
+   access and streaming need connectivity.
+2. **On-device planner.** When wording is unfamiliar, Apple’s Foundation
+   Models framework can propose up to six ordered steps. Zuno checks the
+   supplied names and addresses against the request, resolves apps locally
+   and shows the proposed steps before running them. This supports apps,
+   windows, explicit domains, YouTube searches and Spotify actions. Turn
+   this off in Settings → Intelligence → On-device planner. If the model is
+   unavailable, direct commands still work. Commands only disables AI.
+3. **Answer provider and optional cloud fallback.** Select the API endpoint,
+   model and Keychain key in Intelligence. Zuno asks before sending to the
+   compatible API. Maximum capability with Suggest app actions also allows
+   reviewed cloud proposals for opening, minimizing or restoring apps.
+   Offline only keeps AI on the Mac. Questions can also use Apple Intelligence
+   or local Ollama according to the selected mode. Models cannot run shell
+   commands. A failed execution is never repeated through a model.
 
 The migration reads the wake name and opt-in once from the earlier Zuno
 settings. Review other settings in the native interface.
@@ -92,7 +98,17 @@ the installed app’s signing requirement before replacing it.
   a signed-in Spotify session. If Chrome scripting is unavailable for an artist
   search, Zuno can use existing macOS Accessibility access to press Play on the
   exact artist result in the active tab. This fallback expects the English
-  Spotify controls. Other player commands still use Chrome Automation.
+  Spotify controls.
+- Say “Hey Zuno, pause Spotify”, “Zuno, resume”, “skip this song” or
+  “stop the music”. Chrome Automation selects an existing Spotify tab.
+  Accessibility controls the web player when available. Zuno checks the
+  playback state and track change. Media confirmations are visual so Zuno
+  can listen again without talking over the music.
+- Try “Open Chrome youtube.com and play Ashke by Karan Aujla” or “Open
+  Chrome docs.swift.org”. Addresses work across sites. Automatic playback
+  requires a supported player. YouTube uses the displayed title, watch
+  link and player progress with Accessibility access. English controls,
+  sign-in, region restrictions and ads can affect verification.
 - Try “minimize it”, “restore the other one” or “put them side by side”.
   Each of the two most recent successful app targets expires after two minutes.
   Clearing recent requests clears that context. Use Memory for local app aliases.

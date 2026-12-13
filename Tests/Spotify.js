@@ -8,7 +8,9 @@ const labels = text => ({ textContent: text, getClientRects: () => [1] });
 const play = { ...labels(''), getAttribute: () => state, click: () => { clicked++; state = 'Pause'; } };
 const title = labels('Track');
 const artist = labels('Drake');
-const tab = { id: () => 42, url: () => origin + '/' };
+// JXA reads a property through a function and writes it by assignment.
+let tabURL = origin + '/';
+const tab = { id: () => 42, get url() { return () => tabURL; }, set url(value) { tabURL = value; } };
 const tabs = () => [tab];
 tabs.push = () => assert.fail('reused tab should not create another tab');
 const browserWindow = { tabs };
@@ -52,10 +54,14 @@ context.location.origin = origin;
 context.location.pathname = '/search/Karan%20Aujla';
 artist.textContent = 'Karan Aujla';
 assert.equal(context.run(['navigate', origin + '/search/Karan%20Aujla']), 'opened');
-assert.equal(tab.url, origin + '/search/Karan%20Aujla');
+assert.equal(tab.url(), origin + '/search/Karan%20Aujla');
 assert.equal(context.inspect({operation:'artist-link', target:'Karan Aujla'}), origin + '/artist/test');
 context.location.pathname = '/artist/test';
 assert.equal(context.inspect({operation:'artist-play', target:'Karan Aujla'}), 'clicked');
 assert.equal(clicked, 1, 'do not pause an already playing artist');
 assert.equal(JSON.parse(context.inspect({operation:'status'})).artist,'Karan Aujla');
 console.log('Karan Aujla direct search, tab reuse and no double toggle passed');
+assert.equal(context.run(['select']), 'opened')
+assert.equal(tab.url(), origin + '/search/Karan%20Aujla')
+context.Application = () => ({windows: () => []})
+assert.equal(context.run(['select']), 'no-tab')

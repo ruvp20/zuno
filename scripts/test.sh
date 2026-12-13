@@ -21,3 +21,6 @@ swiftc -enable-bare-slash-regex -D ION_APP -target "$(uname -m)-apple-macos26.0"
     Sources/{ScreenPicker,AION,Planner,Platform,SpokenNames,CommandCore}.swift Tests/Screen.swift -o .build/screen-test
 .build/screen-test
 ./scripts/provider-test.sh
+swiftc -enable-bare-slash-regex -D ION_APP -target "$(uname -m)-apple-macos26.0" \
+    Sources/{AION,Planner,CommandCore,Platform,SpokenNames,LocalPlanner}.swift Tests/LocalPlannerTests.swift -o .build/local-planner-test
+.build/local-planner-test

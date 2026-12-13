@@ -15,6 +15,7 @@ func execute(_ step: Step) async throws -> String {
         return try await quit(app)
     case .quitBrowsers(let keep):
         return try await quitBrowsers(except: keep)
+    case .youtube: throw Failure("YouTube requires the workflow executor.")
     case .spotify:
         throw Failure("Spotify requires the workflow executor.")
     case .files:

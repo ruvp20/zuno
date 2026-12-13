@@ -126,3 +126,20 @@ steps in 222 ms after submission. Completion including playback verification
 took 5.37 seconds from submission. The user confirmed success. Chrome
 independently showed progress from 0:07 to 0:10. A 50 ms gap between cue
 and confirmed wake is internal timing, not end-to-end microphone latency.
+
+## Zuno 2.2.0 · 13 December 2026
+
+Local plan benchmarks complete before a browser is launched or a model runs.
+The direct suite measured 4.78 ms median, 5.94 ms p95 and 7.41 ms maximum
+for 180 warm cases. The first direct plan took 310.77 ms. The second set of
+180 paraphrased requests measured 4.46 ms median, 4.83 ms p95 and 9.18 ms
+maximum. All targets matched. These figures exclude model inference.
+
+All 17 speech fixtures passed on this Mac. With synthesized backing chords
+the first cue was requested at 1431, 1453 and 1453 ms from file start for
+pause, resume and skip respectively. Submission occurred at 3211, 3287 and
+4351 ms. These are generated clips with a leading pause and include speech
+duration. They do not establish a wake success rate across speakers or music
+volumes. In the live microphone check, Spotify resumed Ashke and switched
+to For A Reason. Local execution and verification took 2.08 and 2.47 seconds.
+The YouTube Chrome workflow reached verified Ashke playback in 5.91 seconds.

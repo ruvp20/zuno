@@ -95,11 +95,26 @@ final class SpotifyPlayer {
 
     private func playVisibleResult(_ artist: String, search: URL) async throws -> String {
         try Task.checkCancellation()
-        guard AXIsProcessTrusted(), let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).first else {
-            throw Failure("Opened Spotify results for \(artist). For automatic playback, allow Zuno in Privacy & Security → Accessibility, or click Play in Chrome.")
+        guard AXIsProcessTrusted() else {
+            throw Failure("Sent the Spotify search for \(artist) to Chrome. Automatic playback needs Zuno’s Accessibility access.")
+        }
+        guard let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).first else {
+            throw Failure("Chrome closed before playback could start.")
         }
         usedChrome = true
-        return try await SpotifyAccessibility(pid: chrome.processIdentifier).play(artist: artist, search: search)
+        return try await MediaAccessibility(pid: chrome.processIdentifier).play(artist: artist, search: search)
+    }
+
+    func youtube(_ query: String, browser: URL?) async throws -> String {
+        let search = try MediaSite.search(query)
+        let target = browser ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeID)
+        _ = try await execute(.page(search, browser: target))
+        try Task.checkCancellation()
+        guard AXIsProcessTrusted(), let target, let id = Bundle(url: target)?.bundleIdentifier,
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else {
+            return "Sent the YouTube search to the browser. Automatic playback needs Accessibility access."
+        }
+        return try await MediaAccessibility(pid: app.processIdentifier).youtube(query: query)
     }
 
     func run(_ action: SpotifyAction, browser: URL?) async throws -> String {
@@ -145,6 +160,12 @@ final class SpotifyPlayer {
         case .pause, .resume, .next:
             if !usedChrome && NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).isEmpty {
                 throw Failure("Open the Spotify Web Player in Chrome first.")
+            }
+            if AXIsProcessTrusted(), let app = NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).first {
+                // Selecting an existing tab does not require JavaScript from Apple Events.
+                _ = try? await script("select")
+                try Task.checkCancellation()
+                return try await MediaAccessibility(pid: app.processIdentifier).transport(action)
             }
             let prior = decode(try await script("status"))
             let operation: String
