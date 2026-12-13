@@ -24,9 +24,11 @@ enum CommandError: LocalizedError {
 }
 
 func normalizedCommand(_ text: String) -> String {
+    // A revised speech segment can repeat the address after the first wake.
+    // Strip leading calls only, never an app name or quoted word inside a request.
     text.trimmingCharacters(in: .whitespacesAndNewlines)
         .replacingOccurrences(of: #"[\t\p{Zs}]+"#, with: " ", options: .regularExpression)
-        .replacingOccurrences(of: #"(?i)^(?:hey[\s,.!–—-]+(?:zuno|zoo[ -]?no|zavrix|aion|ion|jarvis)[\s,.!?:–—-]+)?(?:(?:please|can you|could you|would you)\s+)*"#,
+        .replacingOccurrences(of: #"(?i)^(?:(?:(?:hey[ ,.!–—-]+)?(?:zuno|zoo[ -]?no)|hey[ ,.!–—-]+(?:zavrix|aion|ion|jarvis))[ ,.!?:–—-]+){0,3}(?:(?:please|can you|could you|would you)\s+)*"#,
                               with: "", options: .regularExpression)
         .replacingOccurrences(of: #"(?i)(^|\b(?:and then|and|then|before|after)\s+)(open|quit|close|exit|launch|start|bring up|minimi[sz]e|maximi[sz]e|restore),[ \t]*"#,
                               with: "$1$2 ", options: .regularExpression)

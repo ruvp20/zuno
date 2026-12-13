@@ -13,7 +13,24 @@
   $('orb').addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('orb').click(); }
   });
+  $('ask').addEventListener('input', () => post({draft: !!$('ask').value}));
   window.aion = {
+    history(rows) {
+      if ($('thread').childElementCount) return;
+      for (const row of rows) {
+        const turn = document.createElement('div');
+        turn.className = 'turn';
+        for (const [kind, text] of [['q',row.ask],['a',row.reply]]) {
+          const element = document.createElement('div');
+          element.className = kind;
+          element.textContent = text;
+          turn.appendChild(element);
+        }
+        $('thread').appendChild(turn);
+      }
+      fit(false);
+      $('thread').scrollTop = $('thread').scrollHeight;
+    },
     show(state, route, question, answer) {
       if (state === 'listening') {
         if (aionState !== 'listening') { ui.listen(); aionHasTurn = true; }
@@ -28,9 +45,13 @@
           if (!aionHasTurn) ui.listen(true);
           ui.words(question || route);
           ui.msg(answer || route);
-        } else if (aionHasTurn) ui.stopped(route);
+        } else if (aionHasTurn) {
+          ui.stopped(route);
+          if (route === 'Canceled') turn()?.remove();
+        }
         aionHasTurn = false;
       }
+      document.body.dataset.zuno = state;
       aionState = state;
       ui.notice(route);
       if (state === 'idle') ui.compose(document.hasFocus());

@@ -4,14 +4,19 @@ import Speech
 enum WakePhrase {
     static let defaultName = "Zuno"
 
+    // Partial-only hints for the listening cue. These never authorize a turn.
+    static func earlyHint(_ words: String) -> Bool {
+        words.range(of: #"(?i)^\s*(?:hey[ ,.!-]+(?:zu|zo|zoo|zun|zoo n)|(?:zo|zu|zoo)[ ,.!-]+(?:open|launch|play|what|go to|tell me))\b"#, options:.regularExpression) != nil
+    }
+
     static func matcher(for name: String) -> NSRegularExpression {
         let separator = #"[\s,.!?–—-]+"#
         let greeting = "hey" + separator
         let primary = name.caseInsensitiveCompare(defaultName) == .orderedSame
-            ? #"zuno|zoono|zunoh|zoo[ -]?(?:no|know)|zun0"# : NSRegularExpression.escapedPattern(for: name)
+            ? #"zuno|zoono|zunoh|zoo[ -]?(?:no|know|nu)|zun0|suno"# : NSRegularExpression.escapedPattern(for: name)
         // Older names keep their explicit greeting. A bare “ion” is an ordinary word.
         let legacy = name.caseInsensitiveCompare(defaultName) == .orderedSame
-            ? "|" + greeting + #"(?:suno|juno|aion|ay[ -]on|ai[ -]on|ion|i[ -]on|i[. ]+o[. ]+n)"# : ""
+            ? "|" + greeting + #"(?:uno|juno|aion|ay[ -]on|ai[ -]on|ion|i[ -]on|i[. ]+o[. ]+n)"# : ""
         return try! NSRegularExpression(pattern: #"(?i)^\s*((?:"# + greeting + ")?(?:" + primary + ")" + legacy + #")(?![\p{L}\p{N}_])[\s,.!?:–—-]*"#)
     }
 
@@ -19,7 +24,7 @@ enum WakePhrase {
     static func commandAfterHandoff(_ transcript: String, name: String) -> String {
         if let tail = command(transcript, name: name) { return tail }
         if name.caseInsensitiveCompare(defaultName) == .orderedSame {
-            return transcript.replacingOccurrences(of: #"(?i)^\s*(?:hey[\s,.!–—-]+)?(?:suno|zoono|zunoh|zulu)(?![\p{L}\p{N}_])[\s,.!?:–—-]*"#,
+            return transcript.replacingOccurrences(of: #"(?i)^\s*(?:hey[\s,.!–—-]+)?(?:suno|zoono|zunoh|zulu|uno|juno)(?![\p{L}\p{N}_])[\s,.!?:–—-]*"#,
                                                    with: "", options: .regularExpression)
         }
         return transcript
@@ -40,6 +45,7 @@ enum WakePhrase {
 // the name so only the primary transcript after that point becomes a command.
 struct WakeListener {
     let matcher: NSRegularExpression
+    private let greeting = try! NSRegularExpression(pattern: #"(?i)(?<![\p{L}\p{N}_])hey[\s,.!?–—-]+"#)
     private(set) var heard = false
     private var nameEnd: CMTime?
 
@@ -68,12 +74,17 @@ struct WakeListener {
 
     private func match(in text: AttributedString) -> (command: String, end: CMTime?)? {
         var starts = [text.startIndex]
+        let words = String(text.characters)
+        if let last = greeting.matches(in: words, range: NSRange(words.startIndex..., in: words)).last,
+           let range = Range(last.range, in: words), range.lowerBound != words.startIndex {
+            starts.insert(text.characters.index(text.startIndex, offsetBy: words[..<range.lowerBound].count), at: 0)
+        }
         var previousEnd: CMTime?
         // The recognizer can put background speech and a fresh call in one result.
         // Treat a real pause as the start of another utterance.
         for run in text.runs {
             guard let time = run.audioTimeRange else { continue }
-            if let previousEnd, (time.start - previousEnd).seconds >= 0.55 {
+            if let previousEnd, (time.start - previousEnd).seconds >= 0.32 {
                 starts.append(run.range.lowerBound)
             }
             previousEnd = time.end
@@ -133,6 +144,26 @@ final class AudioFeed: @unchecked Sendable {
 
 @MainActor
 final class Voice {
+    private var wakeInput: WakeInput?
+    private(set) var provisional = false
+    private var canHint = false
+    private var hintTimeout: Task<Void, Never>?
+    var onHint: () -> Void = {}
+
+    func bufferedInput(_ input: AudioFeed) -> WakeInput {
+        let stream = WakeInput { input.append($0, transferringOwnership: true) }
+        // Give the streaming recognizer its initial context before the first
+        // syllable. This advances its first analysis window without waiting
+        // for 1.6 seconds of real microphone input or retaining past turns.
+        if let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1),
+           let quiet = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1600) {
+            quiet.frameLength = quiet.frameCapacity
+            quiet.floatChannelData?[0].update(repeating: 0, count: 1600)
+            for _ in 0..<16 { input.append(quiet) }
+        }
+        wakeInput = stream
+        return stream
+    }
     private var keyword: CloverWake?
     private var handoffTask: Task<Void, Never>?
     private var whisperSamples: WhisperSamples?
@@ -163,6 +194,7 @@ final class Voice {
         monitoring = wake || directWake
         let wakeName = UserDefaults.standard.string(forKey: "wakeName") ?? WakePhrase.defaultName
         wakeListener = WakeListener(name: wakeName)
+        canHint = wake && wakeName.lowercased() == "zuno"
         if !wake && UserDefaults.standard.string(forKey: "speechModel") == "whisper" {
             guard Whisper.shared.ready else { throw Failure("Set up Whisper in Voice & Sound and download the selected model.") }
             let samples = WhisperSamples()
@@ -189,14 +221,16 @@ final class Voice {
             preset.attributeOptions.insert(.audioTimeRange)
         }
         let transcriber = SpeechTranscriber(locale: language, preset: preset)
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let analyzer = SpeechAnalyzer(modules: [transcriber],
+            options: .init(priority: .userInitiated, modelRetention: .whileInUse))
         let context = AnalysisContext()
-        context.contextualStrings[.general] = [wakeName, "Hey " + wakeName, "GitHub", "GitHub Desktop", "Visual Studio Code", "Chrome", "Search", "Spotify"]
+        context.contextualStrings[.general] = [wakeName, "Hey " + wakeName, "GitHub", "GitHub Desktop", "Visual Studio Code", "Chrome", "Search", "Spotify", "Karan Aujla"]
             + Array(Set(SpokenNames.learned().values)).sorted().prefix(32)
         try await analyzer.setContext(context)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw Failure("No compatible speech format is available.")
         }
+        if wake { try await analyzer.prepareToAnalyze(in: format) }
         try Task.checkCancellation()
         let input = AudioFeed(format: format)
         self.feed = input
@@ -265,7 +299,12 @@ final class Voice {
         } else {
             try Task.checkCancellation()
             let input = try await prepare(locale: locale, wake: wake)
-            capture = MicrophoneCapture { input.append($0, transferringOwnership: true) }
+            if wake {
+                let stream = bufferedInput(input)
+                capture = MicrophoneCapture { stream.append($0) }
+            } else {
+                capture = MicrophoneCapture { input.append($0, transferringOwnership: true) }
+            }
             if wake {
                 onDiagnostic(dedicated ? "Using continuous Apple Speech · dedicated listener unavailable"
                                        : "Continuous Apple Speech · on device")
@@ -315,8 +354,21 @@ final class Voice {
     private func piece(_ text: AttributedString, alternatives: [AttributedString], final: Bool) {
         if monitoring && !awaitingCommand {
             let alreadyHeard = wakeListener.heard
-            guard let command = wakeListener.command(in: text, alternatives: alternatives) else { return }
+            guard let command = wakeListener.command(in: text, alternatives: alternatives) else {
+                if canHint && !provisional && !final && WakePhrase.earlyHint(String(text.characters)) {
+                    provisional = true
+                    onHint()
+                    hintTimeout?.cancel()
+                    hintTimeout = Task { [weak self] in
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        self?.provisional = false
+                    }
+                }
+                return
+            }
             if !alreadyHeard {
+                hintTimeout?.cancel()
+                wakeInput?.beginCommand()
                 onWake()
                 limit(15)
             }
@@ -325,26 +377,58 @@ final class Voice {
                 confirmed = command
             }
             onWords(command)
-            if !command.isEmpty { endAfterPause(final: final) } else { silence?.cancel() }
+            if !command.isEmpty { endAfterPause(command, final: final) } else { silence?.cancel() }
             return
         }
         let latest = (confirmed + " " + String(text.characters)).trimmingCharacters(in: .whitespacesAndNewlines)
         if final { confirmed = latest }
         let command = withoutWakeName(latest)
         onWords(command)
-        if monitoring && !command.isEmpty { endAfterPause(final: final) }
+        if monitoring && !command.isEmpty { endAfterPause(command, final: final) }
     }
 
-    private func endAfterPause(final: Bool) {
+    static func pauseDelay(_ text: String, final: Bool) -> Duration {
+        let request = normalizedCommand(text).lowercased()
+        if request.range(of: #"\b(?:and|then|and then|go|go to|navigate|navigate to|play|play by|open|uh+|um+)[, ]*$"#, options: .regularExpression) != nil {
+            return .milliseconds(3200)
+        }
+        if request.range(of: #"\b(?:chrome|spotify|spotify\.com)[, ]*$"#, options: .regularExpression) != nil {
+            return .milliseconds(1950)
+        }
+        if request.range(of: #"(?i)^(?:what time is it|what day is it|time|date|what.s the time)$"#, options: .regularExpression) != nil {
+            return .milliseconds(400)
+        }
+        return .milliseconds(final ? 480 : 850)
+    }
+
+    private func endAfterPause(_ command: String, final: Bool) {
         guard !finishing else { return }
         silence?.cancel()
         silence = Task {
-            do { try await Task.sleep(for: .milliseconds(final ? 1050 : 1400)) } catch { return }
+            let budget = Self.pauseDelay(command, final: final)
+            // Never add another full silence interval after a delayed final.
+            // Recheck energy so a pause inside a phrase doesn't cut it off.
+            let start = ContinuousClock.now
+            while true {
+                let elapsed = start.duration(to:.now)
+                let quiet = Duration.milliseconds(wakeInput?.quietMilliseconds ?? 0)
+                if wakeInput == nil {
+                    if elapsed >= budget { break }
+                } else if (elapsed >= .milliseconds(100) && quiet >= budget) ||
+                            elapsed >= max(budget, .milliseconds(1800)) { break }
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
             finish(after: .zero)
         }
     }
 
     private func withoutWakeName(_ transcript: String) -> String {
+        // The continuous recognizer sometimes repeats the address across
+        // finalized segments. Keep manual dictation completely verbatim.
+        if monitoring && !directWake {
+            return WakePhrase.command(transcript, matching: wakeListener.matcher) ?? transcript
+        }
         guard directWake else { return transcript }
         let name = UserDefaults.standard.string(forKey: "wakeName") ?? WakePhrase.defaultName
         if transcript.range(of: #"(?i)^hey[,.!\s]*$"#, options: .regularExpression) != nil { return "" }
@@ -426,6 +510,9 @@ final class Voice {
         whisperEndpoint?.cancel()
         whisperSamples = nil
         handoffTask?.cancel()
+        hintTimeout?.cancel()
+        provisional = false
+        wakeInput = nil
         keyword?.stop()
         keyword = nil
         directWake = false

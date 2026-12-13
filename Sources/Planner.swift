@@ -83,13 +83,19 @@ actor Catalog {
 
     static func steps(_ request: String, apps: [URL], search: SearchEngine, recent: [AppOpenPlan] = [], spokenNames: [String: String] = SpokenNames.vocabulary()) throws -> [Step] {
         let input = normalizedCommand(request)
+            .replacingOccurrences(of: #"(?i)(?<=\w)[.!?]\s+(?=(?:and |then )?(?:open |go to |play |launch |pause |resume |close |quit ))"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(?:uh+|um+|erm+)\b,?\s+(?=(?:and |then )?(?:go to |play |open |launch ))"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(?:go to|goto|got to) spotify(?:\.com)?\s*/\s*(?:play )?([\p{L}\p{N}][\p{L}\p{N} ’'-]*)$"#, with: "go to Spotify and play $1", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\s+(?:and |then )?(?:uh+|um+|erm+)[, ]+(?=go to |play |open )"#, with: " and ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\b(Chrome|Spotify(?:\.com)?)\s+(?=go to |play |goto )"#, with: "$1 and ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)\bgoto (?=spotify\b)"#, with: "go to ", options: .regularExpression)
         guard !input.isEmpty, input.count <= 4000, !input.contains("\n") else { throw CommandError.unsupported }
         var result = [Step]()
         var browser: URL?
         var opened = Set<URL>()
         var history = recent.filter { apps.contains($0.target) }
         let browsers = ["google chrome","safari","search","firefox","arc","brave browser","microsoft edge"]
-        if input.range(of: #"(?i)^(?:go to|got to|navigate to|visit|search for) "#, options: .regularExpression) != nil,
+        if input.range(of: #"(?i)^(?:go to|got to|navigate to|visit|search for|play|pause|resume|next track|next song) "#, options: .regularExpression) != nil,
            let last = history.first, browsers.contains(last.target.deletingPathExtension().lastPathComponent.lowercased()) {
             browser = last.target
         }
@@ -172,7 +178,8 @@ actor Catalog {
             } else if lower.hasPrefix("play ") {
                 let names = text.dropFirst(5).replacingOccurrences(of: #"(?i) (?:music|on spotify)(?: on spotify)?$"#, with: "", options: .regularExpression)
                 guard !names.isEmpty && names.count <= 120 else { throw Failure("Say an artist or track name.") }
-                result.append(.spotify(.play(names), browser: browser))
+                let artist = names.replacingOccurrences(of: #"(?i)^karan\s*a?ujla$"#, with:"Karan Aujla", options:.regularExpression)
+                result.append(.spotify(.play(artist), browser: browser))
             } else if let match = text.wholeMatch(of: /(?i)create (?:a )?folder (?:called |named )?(.+?) (?:on|in) (?:the )?(desktop|documents|downloads)/) {
                 result.append(.files(.create(String(match.1), scope: String(match.2))))
             } else if ["find all pdfs downloaded yesterday", "find pdfs downloaded yesterday"].contains(lower) {

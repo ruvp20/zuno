@@ -26,10 +26,11 @@ final class SpotifyPlayer {
     }
 
     private func script(_ operation: String, _ parameter: String = "") async throws -> String {
+        try Task.checkCancellation()
         guard let resource = Bundle.main.url(forResource: "chrome-spotify", withExtension: "js") else {
             throw Failure("The Chrome adapter is missing.")
         }
-        return try await Task.detached {
+        let value = try await Task.detached {
             let process = Process()
             let output = Pipe()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -47,10 +48,17 @@ final class SpotifyPlayer {
                 if detail.contains("javascript through apple events") {
                     throw Failure("Chrome requires Allow JavaScript from Apple Events to control playback. Open the results and click Play if you prefer manual playback.")
                 }
-                throw Failure("Chrome automation is unavailable. Allow Zuno to control Google Chrome in macOS Automation settings, or click Play in Spotify.")
+                if detail.contains("-1743") || detail.contains("not authorized") {
+                    throw Failure("Chrome control is off. Allow Google Chrome under Zuno in System Settings → Privacy & Security → Automation, or click Play in Spotify.")
+                }
+                // Surface only the numeric adapter error. Apple Events can include private tab data.
+                let code = detail.firstMatch(of: /\((-?\d+)\)/).map { " (\($0.1))" } ?? ""
+                throw Failure("Chrome could not complete the Spotify request\(code). Click Play in Spotify.")
             }
             return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }.value
+        try Task.checkCancellation()
+        return value
     }
 
     private func waitFor(_ operation: String, parameter: String = "",
@@ -85,6 +93,15 @@ final class SpotifyPlayer {
         try? JSONDecoder().decode(SpotifyStatus.self, from: Data(value.utf8))
     }
 
+    private func playVisibleResult(_ artist: String, search: URL) async throws -> String {
+        try Task.checkCancellation()
+        guard AXIsProcessTrusted(), let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).first else {
+            throw Failure("Opened Spotify results for \(artist). For automatic playback, allow Zuno in Privacy & Security → Accessibility, or click Play in Chrome.")
+        }
+        usedChrome = true
+        return try await SpotifyAccessibility(pid: chrome.processIdentifier).play(artist: artist, search: search)
+    }
+
     func run(_ action: SpotifyAction, browser: URL?) async throws -> String {
         let browser = try chrome(browser)
         try Task.checkCancellation()
@@ -99,13 +116,14 @@ final class SpotifyPlayer {
             } catch {
                 try Task.checkCancellation()
                 _ = try await execute(.page(searchURL, browser: browser))
-                throw Failure("Opened Spotify results for \(artist). " + error.localizedDescription)
+                return try await playVisibleResult(artist, search: searchURL)
             }
             let link: String?
             do {
                 link = try await waitFor("artist-link", parameter: artist) { $0.hasPrefix("https://open.spotify.com/artist/") }
             } catch {
-                throw Failure("Opened Spotify results for \(artist). " + error.localizedDescription)
+                if error.localizedDescription.hasPrefix("Sign in to Spotify") { throw error }
+                return try await playVisibleResult(artist, search: searchURL)
             }
             guard let link else { throw Failure("Opened Spotify results. No verified artist match for \(artist).") }
             _ = try await script("navigate", link)

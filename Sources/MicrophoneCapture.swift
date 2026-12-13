@@ -68,3 +68,71 @@ final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDel
         if consume(buffer) { frameTime.withLock { $0 = .now } }
     }
 }
+
+/// Runs on the serial capture queue. Keep a short pre-roll during near silence
+/// and combine the small hardware callbacks before invoking SpeechAnalyzer.
+/// Once a name is detected, every frame goes through until the turn ends.
+final class WakeInput: @unchecked Sendable {
+    private let active = OSAllocatedUnfairLock(initialState: false)
+    private let activity = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
+    private var partial: AVAudioPCMBuffer?
+    private var noise: Float = 0.0003
+    var quietMilliseconds: Int {
+        guard let last = activity.withLock({ $0 }) else { return 0 }
+        let interval = last.duration(to:.now).components
+        return Int(interval.seconds * 1000 + interval.attoseconds / 1_000_000_000_000_000)
+    }
+    private var recent = [AVAudioPCMBuffer]()
+    private var tail = 0
+    private let forward: @Sendable (AVAudioPCMBuffer) -> Bool
+    init(_ forward: @escaping @Sendable (AVAudioPCMBuffer) -> Bool) { self.forward = forward }
+
+    func beginCommand() { active.withLock { $0 = true } }
+
+    func append(_ buffer: AVAudioPCMBuffer) -> Bool {
+        let format = buffer.format
+        guard format.sampleRate == 16000, format.channelCount == 1,
+              let source = buffer.floatChannelData?[0] else { return forward(buffer) }
+        let length = Int(buffer.frameLength)
+        var offset = 0
+        while offset < length {
+            if partial == nil { partial = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 640) }
+            guard let block = partial, let output = block.floatChannelData?[0] else { return false }
+            let count = min(length - offset, Int(block.frameCapacity - block.frameLength))
+            output.advanced(by: Int(block.frameLength)).update(from: source.advanced(by: offset), count: count)
+            offset += count
+            block.frameLength += AVAudioFrameCount(count)
+            if block.frameLength == block.frameCapacity {
+                partial = nil
+                if !flush(block, output) { return false }
+            }
+        }
+        return true
+    }
+
+    private func flush(_ block: AVAudioPCMBuffer, _ samples: UnsafePointer<Float>) -> Bool {
+        var peak: Float = 0
+        var power: Float = 0
+        for index in 0..<Int(block.frameLength) {
+            let value = samples[index]
+            peak = max(peak, abs(value))
+            power += value * value
+        }
+        let rms = (power / Float(block.frameLength)).squareRoot()
+        // Measure trailing quiet independently of recognition updates. This
+        // threshold never discards command audio or accepts a wake phrase.
+        if rms > max(0.001, noise * 3) { activity.withLock { $0 = .now } }
+        else { noise += (min(rms, 0.003) - noise) * 0.025 }
+        // Very quiet threshold (-66 dBFS peak), 400 ms lead, 2.4 s hangover.
+        if peak >= 0.0005 || active.withLock({ $0 }) { tail = 60 }
+        if tail == 0 {
+            recent.append(block)
+            if recent.count > 10 { recent.removeFirst() }
+            return true
+        }
+        tail -= 1
+        for earlier in recent where !forward(earlier) { return false }
+        recent.removeAll(keepingCapacity:true)
+        return forward(block)
+    }
+}

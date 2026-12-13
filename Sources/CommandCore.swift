@@ -99,6 +99,22 @@ enum Workflow {
 /// Explicit ordering, mutations and browser actions are barriers. Only distinct
 /// adjacent launches may overlap, in pairs to avoid flooding Launch Services.
 enum Schedule {
+    // A Spotify homepage followed by artist playback would race the search
+    // navigation and could open two tabs when Apple Events are unavailable.
+    static func executionSteps(_ steps: [Step]) -> [Step] {
+        var result = [Step]()
+        for step in steps {
+            if case .spotify(.play, let browser) = step,
+               case .page(let url, let target) = result.last, target == browser,
+               ["spotify.com","www.spotify.com","open.spotify.com"].contains(url.host?.lowercased() ?? ""),
+               url.path.isEmpty || url.path == "/", url.query == nil, url.fragment == nil {
+                result.removeLast()
+            }
+            result.append(step)
+        }
+        return result
+    }
+
     static func batches(_ steps: [Step], request: String) -> [[Int]] {
         let ordered = request.range(of: #"(?i)\b(then|before|after|first|finally|next)\b"#, options: .regularExpression) != nil
         var result = [[Int]]()
@@ -111,5 +127,43 @@ enum Schedule {
             }
         }
         return result
+    }
+}
+
+/// Each command produces one typed outcome. A completed launch cannot also
+/// contribute an error when the results of a parallel pair are merged.
+enum LaunchOutcome: Sendable {
+    case running(String)
+    case failed(String)
+}
+
+struct LaunchSummary {
+    var succeeded = [Int]()
+    var receipts = [String]()
+    var failures = [String]()
+
+    init(_ outcomes: [(Int, LaunchOutcome)], plans: [Step]) {
+        for (index, outcome) in outcomes.sorted(by: { $0.0 < $1.0 }) {
+            switch outcome {
+            case .running(let detail):
+                succeeded.append(index)
+                receipts.append(detail)
+            case .failed(let detail):
+                guard case .open(let app) = plans[index] else {
+                    failures.append(detail)
+                    continue
+                }
+                let name = app.target.deletingPathExtension().lastPathComponent
+                failures.append("Couldn’t open " + name + ". " + detail)
+            }
+        }
+    }
+}
+
+enum SpotifyTarget {
+    static func matches(url: URL, label: String, artist: String) -> Bool {
+        url.scheme == "https" && url.host == "open.spotify.com" && url.port == nil &&
+        url.user == nil && url.password == nil && url.path.wholeMatch(of: /\/artist\/[A-Za-z0-9]+/) != nil &&
+        !artist.isEmpty && label.caseInsensitiveCompare(artist) == .orderedSame
     }
 }

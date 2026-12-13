@@ -2,7 +2,7 @@
 
 ![Zuno particle-ring logo](Resources/Zuno.png)
 
-Zuno 2.0 is a native Swift assistant for macOS. It uses Zuno’s own command
+Zuno 2.1 is a native Swift assistant for macOS. It uses Zuno’s own command
 planner, a movable Atticus spatial orb, and the Clover palette, audio cue,
 local wake strategy and provider formats.
 The signed app uses the existing Zuno bundle identity. The pinned Clover
@@ -74,11 +74,25 @@ the installed app’s signing requirement before replacing it.
   select the input, listening cue and wake listener. Continuous Apple Speech
   is the default. The dedicated Clover-style listener is also available, and
   is used for Whisper. The microphone pauses during spoken
-  responses. The idle orb settles after 2.2 seconds and animates on interaction.
+  responses. You can say the whole request without waiting for the cue.
+  A partial wake spelling can trigger feedback, but a matching wake phrase
+  is required before the command can run. After a pause on “and” or “go to”,
+  Zuno listens longer for the next step.
+- Click the Zuno logo to type, drag it to reposition, or right-click for Settings.
+  The compact panel loads chat on demand and releases it after folding when
+  there is no draft. Up to five recent answers return when you expand it.
+- Try “Open Chrome and go to Spotify and play Karan Aujla”. After Chrome
+  opens, Zuno goes straight to Spotify search. It looks for a matching artist
+  and checks that playback advances. Press the voice shortcut during a running
+  command to cancel pending steps and start a new request. Steps already
+  handed off to macOS or Chrome can still take effect.
 - Try “fire up Chrome, then go to spotify.com” or “open Notes and open GitHub”.
   Distinct adjacent launches can overlap in pairs. Explicit order, file, media,
   browser and window actions remain sequential. Chrome playback depends on
-  its Automation permission, browser scripting settings and Spotify login.
+  a signed-in Spotify session. If Chrome scripting is unavailable for an artist
+  search, Zuno can use existing macOS Accessibility access to press Play on the
+  exact artist result in the active tab. This fallback expects the English
+  Spotify controls. Other player commands still use Chrome Automation.
 - Try “minimize it”, “restore the other one” or “put them side by side”.
   Each of the two most recent successful app targets expires after two minutes.
   Clearing recent requests clears that context. Use Memory for local app aliases.

@@ -65,3 +65,11 @@ and Intelligence adapt Clover's chat and messages formats, provider presets and
 usage parsing from clover_engine.py at the pinned 6a61800 revision. The app does
 not launch the upstream tool runner. Signatures, command plans, request review,
 context and the usage log belong to Zuno. Both projects' notices ship in the app.
+
+## Zuno 2.1
+
+Zuno adapts the header, composer and message bubble styling of
+vendor/clover/ui/ui.html at the existing Clover pin (6a61800). The compact
+AppKit panel uses Resources/Zuno.png. Expanded chat retains the Atticus
+orb and restricted command bridge. Local wake timing, audio buffering,
+the planner and execution receipts are Zuno code.

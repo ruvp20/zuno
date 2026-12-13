@@ -57,6 +57,8 @@ final class OverlayTest: NSObject, WKScriptMessageHandler {
                 overlay.evaluateJavaScript("""
                   if (!document.querySelector('#orb').width) throw Error('orb');
                   if (document.querySelector('#point').disabled || !document.querySelector('#point').title.includes('Share a window')) throw Error('screen picker entry point');
+                  aion.history([{ask:'<b>old</b>',reply:'<b>answer</b>'}]);
+                  if (document.querySelector('#thread b') || document.querySelectorAll('.turn').length !== 1) throw Error('restored history');
                   aion.show('running', 'Local', 'hello', '');
                   aion.show('idle', 'Local', 'hello', '<b>example</b>');
                   if (document.querySelector('#thread .a b')) throw Error('unsafe answer');

@@ -9,6 +9,7 @@ final class AssistantPanel: NSPanel {
     private var windowOrigin = NSPoint.zero
     private var dragged = false
     var didDrag: (() -> Void)?
+    var expandCompact: (() -> Void)?
 
     var openPreferences: (() -> Void)?
     @objc private func preferences() { openPreferences?() }
@@ -59,6 +60,7 @@ final class AssistantPanel: NSPanel {
                 didDrag?()
                 return
             }
+            if let expandCompact { expandCompact(); return }
             super.sendEvent(down)
         default: break
         }

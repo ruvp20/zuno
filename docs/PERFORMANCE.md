@@ -57,3 +57,72 @@ archive is 2,327,042 bytes. SHA-256 for Zuno-2.0.0-universal.zip is
 `372270ef02a3aa819725b38741ff19cdcefa042d20fca3026e50d72f77b00618`.
 The binary was checked against the installed copy. A local signature is for
 this Mac. Distribution and notarization were outside this verification.
+
+## Zuno 2.1.0 · 13 December 2026
+
+These measurements use the same M4 MacBook Air and the selected built-in
+microphone. The first live test on the pre-tuning build completed both of
+the user's spoken clock requests. Detection to submission took 3.640 s and
+4.635 s. This includes the time spent saying the rest of the question.
+
+### Speech replay
+
+The three mono 16 kHz files were fed at capture speed. Values are milliseconds
+from the start of the file, including about 500 ms of leading silence and the
+name. These are single traces of synthetic speech. The cue timestamp measures
+the software callback, excluding actual speaker output latency.
+
+| Recording | Previous wake | New first cue | New full wake match | Previous submission | New submission |
+|---|---:|---:|---:|---:|---:|
+| Hey Zuno, what time is it? | 2209 | 1493 | 2512 | 4075 | 2791 |
+| Zuno, open GitHub | 4187 | 1447 | 1447 | 4988 | 3131 |
+| Hey Zuno, open Chrome and [1 s pause] go to Spotify and play Karan Aujla | 2119 | 1430 | 1430 | 8080 | 7192 |
+
+A cue may precede full recognition. No action is dispatched from a provisional
+hint. Full wake matching on the time fixture was slower, although both the
+first cue and command submission were earlier. Eight additional clips test
+direct transcription separately from microphone buffering. A mixed-format
+experiment that prepended 16 kHz context to the old non-realtime “Hey Ion”
+fixture yielded “Hey Dion”. That name is intentionally not a wake phrase.
+
+The routing rebuild added a two-second pause after each name in two more
+16 kHz fixtures. First feedback arrived 1494 ms into “Hey Zuno” and 1456 ms
+into “Zuno”, approximately 314 and 496 ms after the last audible part of
+the name. Both feedback events preceded the question. The full matches
+were at 2507 and 1456 ms respectively. The human microphone test had a
+1.918 s interval between cue dispatch and full recognition. We do not
+record the microphone to measure when the user stopped saying the name.
+
+### Local plans
+
+The 2.1 benchmark returned 180/180 correct direct actions and 180/180 correct
+paraphrases. Median / p95 / maximum were 3.52 / 4.59 / 5.78 ms for direct
+actions and 3.39 / 4.58 / 7.34 ms for paraphrases. First request 316.86 ms.
+
+### Compact wake listening
+
+The release measured 3.90% median CPU, 4.40% p95 and 4.70% max. Median
+RSS was 88.36 MiB, p95 and max 88.44 MiB. This is a fresh launch, with
+wake armed and chat and Settings unopened. No new WebKit helper was launched.
+The same 30 one-second ps samples on 2.0 measured 4.95% CPU and 190.87 MiB
+including three WebKit helpers. CPU remains above the 1% stretch target.
+Expanded chat and Settings consume more memory and the GPU helper may linger
+after folding. An earlier run overlapping the user's spoken tests was excluded
+from idle measurements.
+
+### Installed Spotify check
+
+With Spotify signed in and Accessibility granted, the local plan for
+“Zuno, open Chrome, go to Spotify and play Karan Aujla.” completed in
+6.03 seconds including browser navigation, artist matching and two
+playhead observations. Spotify showed “Ashke” and the artist credit.
+The Chrome scripting route alone had returned error 12.
+
+The local universal 2.1 ZIP is 2,385,781 bytes with SHA-256
+`bc228048bfcd6e80d5cb5789cdf1af035e4f0887336b38b39a6be51e79cf758b`.
+
+A physical microphone retest on the installed build validated two local
+steps in 222 ms after submission. Completion including playback verification
+took 5.37 seconds from submission. The user confirmed success. Chrome
+independently showed progress from 0:07 to 0:10. A 50 ms gap between cue
+and confirmed wake is internal timing, not end-to-end microphone latency.

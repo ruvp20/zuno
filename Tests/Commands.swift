@@ -54,6 +54,12 @@ struct CommandTests {
             let resolved = try targets(request)
             precondition(resolved == [expected], request)
         }
+        let launches = try Catalog.steps("Open Chrome and open GitHub", apps:apps, search:.off)
+        let both = LaunchSummary([(1,.running("GitHub")), (0,.running("Chrome"))], plans: launches)
+        precondition(both.failures.isEmpty && both.succeeded == [0,1] && both.receipts == ["Chrome","GitHub"])
+        let partial = LaunchSummary([(1,.failed("Unavailable.")), (0,.running("Chrome"))], plans: launches)
+        precondition(partial.succeeded == [0] && partial.receipts == ["Chrome"])
+        precondition(partial.failures == ["Couldn’t open GitHub Desktop. Unavailable."])
         let paired = try targets("open chrime then open geethub dekstop")
         precondition(paired == [apps[1], apps[4]])
         let exact = URL(fileURLWithPath: "/Fixtures/Chrime.app")
@@ -102,6 +108,38 @@ struct CommandTests {
         guard spotify.count == 3, case .page(let domain, let chosen) = spotify[1],
               case .spotify(.play("Drake"), let playback) = spotify[2] else { fatalError("Spotify workflow failed") }
         precondition(domain.host == "spotify.com" && chosen == apps[1] && playback == chosen)
+        precondition(normalizedCommand("open Zuno") == "open Zuno")
+        precondition(normalizedCommand("Zunology, open Chrome") == "Zunology, open Chrome")
+        precondition(route(normalizedCommand("Zuno, don't open Chrome"), .first) == nil)
+        for phrase in ["Open Chrome and go to Spotify and play Karan Aujla",
+                       "Zuno, open Chrome, go to Spotify and play Karan Aujla.",
+                       "Hey Zuno. Zuno, open Chrome go to Spotify and play Karanujla",
+                       "Zuno open Chrome go to Spotify and play Karan Ujla",
+                       "open chrome and go to spotify/karanaujla",
+                       "Open Chrome. Go to Spotify. Play Karan Aujla.",
+                       "Open Chrome, um, go to Spotify, then play Karan Aujla",
+                       "Open Chrome go to Spotify play Karan Aujla",
+                       "open Chrome and go to spotify.com and play music by Karan Aujla"] {
+            let input = IntentClassifier.canonical(normalizedCommand(phrase))
+            for mode in IntelligenceMode.allCases {
+                let decision = try RequestRouter.route(input, mode: mode, provider: .apple, allowActions: false)
+                precondition(decision == .local, phrase)
+            }
+            let resolved = Schedule.executionSteps(try Catalog.steps(input, apps: apps, search: .off))
+            guard resolved.count == 2, case .open(let first) = resolved[0], first.target == apps[1],
+                  case .spotify(.play("Karan Aujla"), let browser) = resolved[1], browser == apps[1] else {
+                fatalError("Incorrect Spotify workflow: " + phrase)
+            }
+            precondition(Schedule.batches(resolved, request:phrase) == [[0],[1]])
+        }
+        for (url, label, valid) in [("https://open.spotify.com/artist/a123", "Karan Aujla", true),
+                                    ("https://open.spotify.com/artist/a123", "Best of Karan Aujla", false),
+                                    ("https://open.spotify.com/track/a123", "Karan Aujla", false),
+                                    ("https://open.spotify.com.example/artist/a123", "Karan Aujla", false)] {
+            precondition(SpotifyTarget.matches(url: URL(string: url)!, label: label, artist: "Karan Aujla") == valid)
+        }
+        let unrelated = try Catalog.steps("Open Chrome and go to example.com then play Karan Aujla", apps:apps, search:.off)
+        precondition(Schedule.executionSteps(unrelated).count == 3)
         let quit = try Catalog.steps("Open Notes, then close it", apps: apps, search: .off)
         guard quit.count == 2, case .quit(let app) = quit[1] else { fatalError("Quit workflow failed") }
         precondition(app.target == apps[2])

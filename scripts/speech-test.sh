@@ -31,3 +31,20 @@ for phrase in time github; do
 done
 .build/speech-test .build/time-16k.wav --clock
 .build/speech-test .build/github-16k.wav --github
+say -v Rishi -o .build/spotify-source.aiff '[[slnc 600]] Hey Zuno, open Chrome and [[slnc 1000]] go to Spotify and play Karan Aujla. [[slnc 2500]]'
+afconvert -f WAVE -d LEI16@16000 -c 1 .build/spotify-source.aiff .build/spotify-16k.wav
+.build/speech-test .build/spotify-16k.wav --spotify
+
+# Wait for the cue before speaking. The first feedback must precede the question.
+for variant in hey bare; do
+    phrase='Hey Zuno'; speaker=Samantha
+    if [[ "$variant" == bare ]]; then phrase=Zuno; speaker=Rishi; fi
+    say -v "$speaker" -o ".build/solo-$variant.aiff" "[[slnc 600]] $phrase. [[slnc 2000]] What time is it? [[slnc 2000]]"
+    afconvert -f WAVE -d LEI16@16000 -c 1 ".build/solo-$variant.aiff" ".build/solo-$variant.wav"
+    .build/speech-test ".build/solo-$variant.wav" --before-question --clock
+done
+
+# A second address can become the start of a new, final speech segment.
+say -v Rishi -o .build/repeated-source.aiff '[[slnc 600]] Hey Zuno. [[slnc 1200]] Zuno, open Chrome, go to Spotify and play Karan Aujla. [[slnc 2400]]'
+afconvert -f WAVE -d LEI16@16000 -c 1 .build/repeated-source.aiff .build/repeated.wav
+.build/speech-test .build/repeated.wav --spotify

@@ -46,3 +46,16 @@ assert.deepEqual(JSON.parse(context.inspect({operation:'status'})),
 context.location.origin = 'https://other.example';
 assert.equal(context.inspect({operation:'artist-play', target:'Drake'}), 'loading');
 console.log('Spotify tab reuse, artist selection, login, click and playback-status fixtures passed');
+
+// A compound request should address the search tab without an extra homepage.
+context.location.origin = origin;
+context.location.pathname = '/search/Karan%20Aujla';
+artist.textContent = 'Karan Aujla';
+assert.equal(context.run(['navigate', origin + '/search/Karan%20Aujla']), 'opened');
+assert.equal(tab.url, origin + '/search/Karan%20Aujla');
+assert.equal(context.inspect({operation:'artist-link', target:'Karan Aujla'}), origin + '/artist/test');
+context.location.pathname = '/artist/test';
+assert.equal(context.inspect({operation:'artist-play', target:'Karan Aujla'}), 'clicked');
+assert.equal(clicked, 1, 'do not pause an already playing artist');
+assert.equal(JSON.parse(context.inspect({operation:'status'})).artist,'Karan Aujla');
+console.log('Karan Aujla direct search, tab reuse and no double toggle passed');

@@ -31,7 +31,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         result.center()
         return result
     }()
-    private let web = WKWebView()
+    private var web: WKWebView?
+    private var pageReady = false
+    private var focusWhenReady = false
+    private var pendingPresentation: [String]?
+    private var restoreHistory = [[String: String]]()
+    private var idleRelease: Task<Void, Never>?
+    private var returnToOrb: Task<Void, Never>?
+    private var hasDraft = false
     private let catalog = Catalog()
     private var context = RequestContext()
     private let finder = FinderActions()
@@ -127,19 +134,24 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             Task { @MainActor in
                 guard let self, self.ready, self.state == "idle", !self.paused, !self.suspended,
                       let command = LocalRecords.takeDueRoutine() else { return }
+                self.presentOrb(focus: false)
                 self.submit(command)
             }
         }
         voice.onDiagnostic = { [weak self] value in self?.detectorStatus = value; self?.sendSettings() }
+        voice.onHint = { [weak self] in
+            guard let self, self.playback.canListen(), self.state == "idle" else { return }
+            self.signalWake()
+        }
         voice.onWake = { [weak self] in
             guard let self, self.playback.canListen(), self.state == "idle" else { return }
+            if !self.voice.provisional { self.signalWake() }
             self.voiceLog.notice("Wake detected")
             self.lastWake = Date()
             self.wakeStatus = "Wake phrase heard. Listening for a command…"
             self.presentOrb(focus: false)
             self.transcript = ""
             self.render("listening", "Listening…")
-            self.playListeningCue()
         }
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(sleeping), name: NSWorkspace.willSleepNotification, object: nil)
@@ -184,8 +196,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             name: UserDefaults.didChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(visibility),
             name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        ready = true
         fold(true)
         window.orderFrontRegardless()
+        refreshWake()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -300,6 +314,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func shortcut(_ pressed: Bool) {
         guard !paused, !recordingShortcut else { return }
+        if pressed, state == "running", recordingList == nil {
+            cancel()
+            stopSpeaking()
+        }
         if UserDefaults.standard.bool(forKey: "typeImmediately"), state == "idle" {
             if pressed { show() }
             return
@@ -350,6 +368,49 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             }
         }
         updateLevel()
+    }
+
+    // The compact panel needs neither a browser process nor a frame timer.
+    private func installCompactOrb() {
+        guard folded, state == "idle", !hasDraft, !UserDefaults.standard.bool(forKey: "fullFold") else { return }
+        if window.expandCompact != nil { return }
+        for channel in ["h","c"] { web?.configuration.userContentController.removeScriptMessageHandler(forName: channel) }
+        web?.navigationDelegate = nil
+        web?.stopLoading()
+        web = nil
+        pendingPresentation = nil
+        restoreHistory = []
+        pageReady = false
+        window.expandCompact = { [weak self] in self?.show() }
+        let orb = NSImageView(frame: NSRect(x:0, y:0, width:36, height:36))
+        orb.image = Bundle.main.url(forResource:"Zuno", withExtension:"png").flatMap(NSImage.init(contentsOf:)) ?? NSApp.applicationIconImage
+        orb.imageScaling = .scaleProportionallyUpOrDown
+        orb.wantsLayer = true
+        orb.layer?.cornerRadius = 18
+        orb.layer?.masksToBounds = true
+        orb.toolTip = "Zuno · Click to ask, drag to move, right-click for Settings"
+        orb.setAccessibilityLabel("Open Zuno")
+        window.contentView = orb
+    }
+
+    private func scheduleRelease() {
+        idleRelease?.cancel()
+        guard folded, state == "idle", !hasDraft else { return }
+        idleRelease = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            self?.installCompactOrb()
+        }
+    }
+
+    private func loadOverlay() {
+        idleRelease?.cancel()
+        guard web == nil else { return }
+        window.expandCompact = nil
+        restoreHistory = recent.reversed().map { $0 }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame:.zero, configuration:config)
+        self.web = web
         let glass = NSVisualEffectView(frame: window.contentView!.bounds)
         glass.material = .hudWindow
         glass.state = .active
@@ -383,8 +444,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === web {
-            ready = false
+        if let web, webView === web {
+            pageReady = false
             cancel()
             loadPage("ui.html", on: web)
         } else {
@@ -448,6 +509,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 try Task.checkCancellation()
                 wakeFailures = 0
                 wakeStatus = "Listening for “" + name + "” or “Hey " + name + "”."
+                if UserDefaults.standard.bool(forKey:"listeningCue") { _ = listeningSound }
                 voiceLog.notice("Wake listener armed: \(self.detectorStatus, privacy: .public)")
                 js("wake", [wakeStatus])
                 if let lastWake { wakeStatus += " Last heard at " + lastWake.formatted(date: .omitted, time: .standard) + "." }
@@ -478,9 +540,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             NSStatusBar.system.removeStatusItem(item)
             menuItem = nil
         }
+        if ready && folded && state == "idle" {
+            if UserDefaults.standard.bool(forKey:"fullFold") { loadOverlay() }
+            else { scheduleRelease() }
+            resize()
+        }
         updateOverlaySettings()
         let language = UserDefaults.standard.string(forKey: "uiLanguage") ?? "auto"
-        if ready { web.callAsyncJavaScript("window.i18n?.setLanguage(language)", arguments: ["language": language], in: nil, in: .page) { _ in } }
+        if pageReady, let web { web.callAsyncJavaScript("window.i18n?.setLanguage(language)", arguments: ["language": language], in: nil, in: .page) { _ in } }
         window.level = !settingsVisible && UserDefaults.standard.object(forKey: "float") as? Bool != false ? .floating : .normal
         window.sharingType = UserDefaults.standard.bool(forKey: "hideWhenSharing") ? .none : .readOnly
         if settingsVisible { settings.sharingType = window.sharingType }
@@ -493,6 +560,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     @objc private func show() { presentOrb(focus: true) }
 
     private func presentOrb(focus: Bool) {
+        returnToOrb?.cancel()
+        loadOverlay()
         if UserDefaults.standard.bool(forKey: "followPointer"),
            let next = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }), next != window.screen {
             let frame = next.visibleFrame
@@ -500,10 +569,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
         if folded { fold(false) } else { js("fold", [false]) }
+        focusWhenReady = focus && !pageReady
         if focus {
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(web)
-            if ready { js("compose", []) }
+            if pageReady { js("compose", []) }
         } else { window.orderFrontRegardless() }
     }
 
@@ -521,6 +591,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     @objc private func closeCurrent() {
         if NSApp.keyWindow === window {
             cancel()
+            fold(true)
             window.orderOut(nil)
             if !settingsVisible { NSApp.hide(nil) }
         } else { NSApp.keyWindow?.performClose(nil) }
@@ -528,6 +599,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     private func fold(_ on: Bool) {
         folded = on
+        if !on || UserDefaults.standard.bool(forKey:"fullFold") { loadOverlay() }
+        else if web == nil { installCompactOrb() }
+        else { scheduleRelease() }
         window.contentView?.layer?.cornerRadius = on ? 26 : 18
         js("fold", [on])
         resize()
@@ -545,13 +619,23 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
 
     private func js(_ method: String, _ args: [Any]) {
-        guard ready, let data = try? JSONSerialization.data(withJSONObject: args) else { return }
+        guard pageReady, let web, let data = try? JSONSerialization.data(withJSONObject: args) else { return }
         web.evaluateJavaScript("window.aion.\(method)(...\(String(decoding: data, as: UTF8.self)))", completionHandler: nil)
     }
 
     private func render(_ next: String, _ route: String, _ question: String = "", _ answer: String = "") {
         state = next
+        returnToOrb?.cancel()
+        if web != nil && !pageReady { pendingPresentation = [next,route,question,answer] }
         if next == "idle" {
+            scheduleRelease()
+            if !folded && !window.isKeyWindow && UserDefaults.standard.bool(forKey:"autoMinimize") {
+                returnToOrb = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                    guard let self, self.state == "idle", !self.hasDraft, !self.window.isKeyWindow else { return }
+                    self.fold(true)
+                }
+            }
             refreshWake()
         }
         js("show", [next, route, question, answer])
@@ -568,7 +652,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             if let settings = message.body as? [String: Any] { handleSettings(settings) }
             return
         }
-        guard message.webView === web else { return }
+        guard let web, message.webView === web else { return }
         if message.name == "h", let height = message.body as? Double, (28...780).contains(height) {
             normalHeight = height
             resize()
@@ -576,15 +660,27 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         guard message.name == "c", let body = message.body as? [String: Any] else { return }
         if body["ready"] != nil {
-            ready = true
+            pageReady = true
+            updateLevel()
+            js("history", [restoreHistory])
+            restoreHistory = []
             js("fold", [folded])
-            updateOverlaySettings()
-            render("idle", shortcutAvailable ? "\(shortcutLabel) to speak" : "Click the orb to speak")
+            if let pendingPresentation { js("show", pendingPresentation) }
+            else { js("wake", [wakeStatus.components(separatedBy: " Last heard").first ?? "Ask Zuno"]) }
+            pendingPresentation = nil
+            if focusWhenReady && !folded && state == "idle" {
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(web)
+                js("compose", [])
+            }
+            focusWhenReady = false
             visibility()
         } else if let request = body["send"] as? String, state == "idle", (1...4000).contains(request.count) {
+            hasDraft = false
             submit(request)
         } else if body["mic"] != nil { toggleVoice() }
         else if body["point"] != nil { chooseScreen() }
+        else if let draft = body["draft"] as? Bool { hasDraft = draft; scheduleRelease() }
         else if body["type"] != nil, state == "listening" || state == "permission" { cancel() }
         else if body["close"] != nil { closeCurrent() }
         else if let id = body["fold"] as? Int, let height = body["h"] as? Double, (28...780).contains(height) {
@@ -592,6 +688,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             folded = body["tiny"] as? Bool == true
             resize()
             js("foldSettled", [id])
+            scheduleRelease()
         } else if let text = body["copy"] as? String, text.count < 32_000 {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
@@ -642,6 +739,21 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         Task { @MainActor in if playback.end(utterance) { resumeAfterOutput() } }
     }
 
+    private func signalWake() {
+        // Give feedback immediately, before instantiating the WebKit panel.
+        voiceLog.notice("Wake cue requested")
+        playListeningCue()
+        if window.expandCompact != nil, let layer = window.contentView?.layer,
+           !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let pulse = CABasicAnimation(keyPath:"transform.scale")
+            pulse.fromValue = 1
+            pulse.toValue = 0.82
+            pulse.duration = 0.12
+            pulse.autoreverses = true
+            layer.add(pulse, forKey:"wake")
+        }
+    }
+
     private func playListeningCue() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "pointerRing") { showPointerRing() }
@@ -681,6 +793,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         guard ready, state == "idle", !paused else { return }
         stopWake()
         stopSpeaking()
+        presentOrb(focus:false)
         render("running", "Choose a window or display…")
         task = Task {
             do {
@@ -969,6 +1082,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         guard !paused else { render("idle", "Zuno is paused", "", "Resume Zuno in General settings."); return }
         switch state {
         case "idle": startVoice()
+        case "permission": return
         case "listening":
             if holding { shortcut(false); return }
             render("running", "Finishing…", transcript)
@@ -1036,7 +1150,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                     answer = "Try “open Safari and open Notes”, ask for the time, or ask a question."
                 case .local:
                     let plans: [Step]
-                    do { plans = try await catalog.plan(input, recent: expanded == utterance ? context.recent() : []) }
+                    do { plans = Schedule.executionSteps(try await catalog.plan(input, recent: expanded == utterance ? context.recent() : [])) }
                     catch CommandError.missing(let name) {
                         if spoken, let target = try? appName(in: input), target == name, SpokenNames.valid(name) {
                             failedSpokenLaunch = (name, .now)
@@ -1063,28 +1177,40 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                         show()
                         guard alert.runModal() == .alertSecondButtonReturn else { throw Failure("Canceled before making changes.") }
                     }
+                    if spoken {
+                        voiceLog.notice("Local voice plan validated: \(plans.count) steps")
+                        if plans.count == 1, case .clock = plans[0] { voiceLog.notice("Local clock action validated") }
+                    }
                     for batch in Schedule.batches(plans, request: input) {
                         try Task.checkCancellation()
                         let index = batch[0]
-                        render("running", "Step \(index + 1) of \(plans.count)", text, completed.joined(separator: "\n"))
+                        var stage = "Step \(index + 1) of \(plans.count)"
+                        switch plans[index] {
+                        case .open(let app): stage = "Opening " + app.target.deletingPathExtension().lastPathComponent + "…"
+                        case .spotify(.play(let artist), _): stage = "Finding " + artist + " on Spotify…"
+                        default: break
+                        }
+                        render("running", stage, text, completed.joined(separator: "\n"))
                         if batch.count > 1 {
-                            let outcomes = await withTaskGroup(of: (Int, Bool, String).self) { group in
+                            let outcomes = await withTaskGroup(of: (Int, LaunchOutcome).self) { group in
                                 for position in batch {
                                     let launch = plans[position]
                                     group.addTask {
-                                        do { return (position, true, try await execute(launch)) }
-                                        catch { return (position, false, error.localizedDescription) }
+                                        do { return (position, .running(try await execute(launch))) }
+                                        catch { return (position, .failed(error.localizedDescription)) }
                                     }
                                 }
-                                var rows = [(Int, Bool, String)]()
+                                var rows = [(Int, LaunchOutcome)]()
                                 for await row in group { rows.append(row) }
-                                return rows.sorted { $0.0 < $1.0 }
+                                return rows
                             }
-                            for (position, success, detail) in outcomes {
-                                if success { context.remember(plans[position]) }
-                                completed.append(detail)
+                            try Task.checkCancellation()
+                            let summary = LaunchSummary(outcomes, plans: plans)
+                            for position in summary.succeeded { context.remember(plans[position]) }
+                            completed.append(contentsOf: summary.receipts)
+                            if !summary.failures.isEmpty {
+                                throw Failure(summary.failures.joined(separator: "\n"))
                             }
-                            if outcomes.contains(where: { !$0.1 }) { throw Failure("Stopped after a launch failed.") }
                             continue
                         }
                         let step = plans[index]
